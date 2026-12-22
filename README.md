@@ -226,3 +226,7 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities. Never commit API t
 Tracked bytes and modes are compared to stored Git blobs independently of stat
 caches, and fsmonitor hooks are disabled. Filter-transformed checkouts and
 unsupported tracked types cannot earn clean byte evidence.
+
+## License
+
+The code in this repository is available under the [MIT License](LICENSE). The license does not cover article text, images or other publisher content, including content in the live feeds, the test fixtures and the `data` branch. That content belongs to its publishers and authors.
