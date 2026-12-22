@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 2026-12-21
+
+- Added the MIT License for the code. Publisher content in the feeds, test fixtures and `data` branch is not covered.
+- Added `CODEOWNERS`.
+
 ### 2026-10-18
 
 - Resolved visible Tidings bylines for split italic signatures and CBMA role signatures, so recent items no longer fall back to the publication author and the feed health check reports ok.
