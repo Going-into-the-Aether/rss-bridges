@@ -12,7 +12,7 @@ The adapters serve Tidings.org and theChristadelphian.com with canonical URLs, d
 | <https://feeds.atwood.fyi/tidings> | Tidings.org RSS 2.0 feed |
 | <https://feeds.atwood.fyi/tidings/status> | Source, extraction, partial-feed, and author-fallback diagnostics |
 | <https://feeds.atwood.fyi/the-christadelphian> | Combined The Christadelphian and Faith Alive full-content RSS feed |
-| <https://feeds.atwood.fyi/the-christadelphian/status> | Live or relay source, snapshot timestamp, item-count, and author-fallback diagnostics |
+| <https://feeds.atwood.fyi/the-christadelphian/status> | Live or relay source, snapshot timestamp, item-count, skipped-post, and author-fallback diagnostics |
 
 The Tidings feed runs in steady-state rolling mode and retains the newest 200 items. Its completed one-time bootstrap covered all articles published on or after January 1, 2025 and was imported directly into Reader's Later library before this cutover. Rolling collection continues into later source pages when cross-source URL deduplication leaves the feed short. Status diagnostics report `underfilled`, `targetItems`, and whether a remaining shortfall came from source exhaustion, a source failure, or the configured page cap. An underfilled rolling result is intentionally `ok: false` and `partial: true`, even when every available source page was fetched successfully.
 
@@ -102,7 +102,7 @@ Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Fe
 - Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone: both adapters append `Z` to a WordPress `date_gmt` value that has none.
 - Use only a byline that the source displays. Otherwise use a publication-level name and set `usedFallbackAuthor`. Never use a CMS account name.
 - Sort items newest first, and apply the rolling limit in `rolling` mode.
-- Skip a malformed record instead of failing the feed, as Tidings does. The Christadelphian adapter throws on a post with no body, which fails the whole feed.
+- Skip a malformed record instead of failing the feed, as both adapters do. Report what you skip, as The Christadelphian adapter does in `diagnostic.sources.posts.skippedRecords`. If no record is usable, throw an error.
 - Report each upstream in `diagnostic.sources`. If some data is missing, return what you have with `ok: false` and `partial: true`. If every upstream fails and there are no records, throw an error. The Worker turns it into a 502.
 
 ### 3. Add the routes

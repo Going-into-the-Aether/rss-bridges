@@ -13,11 +13,18 @@ export interface FeedItem {
   usedFallbackAuthor: boolean;
 }
 
+export interface SkippedRecord {
+  id: number;
+  url: string;
+  reason: string;
+}
+
 export interface SourceDiagnostic {
   ok: boolean;
   endpoint: string;
   pagesFetched: number;
   recordsFetched: number;
+  skippedRecords?: SkippedRecord[];
   error?: string;
   fallback?: boolean;
   snapshotGeneratedAt?: string;
