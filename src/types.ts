@@ -30,6 +30,7 @@ export interface FeedDiagnostic {
   mode: "bootstrap" | "rolling";
   sources: Record<string, SourceDiagnostic>;
   mergedItems: number;
+  skippedRecords?: string[];
   targetItems?: number;
   underfilled?: boolean;
   underfillReason?: "sources-exhausted" | "page-cap-reached" | "source-failure";

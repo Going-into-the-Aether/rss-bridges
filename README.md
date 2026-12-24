@@ -18,6 +18,8 @@ The Tidings feed runs in steady-state rolling mode and retains the newest 200 it
 
 Author diagnostics report `authorFallbacks`, `authorFallbackThreshold`, `authorFallbackExceeded`, and `unresolvedAuthorUrls`. Production defaults the threshold to zero, so any newly unresolved canonical URL makes status `ok: false` and `partial: true` while the RSS item remains available with the publication-level fallback author. Add a verified canonical author override or improve extraction before raising the threshold.
 
+The theChristadelphian.com adapter skips a post that has no usable article body. Status lists each one in `skippedRecords` and reports `ok: false` and `partial: true` while the other articles stay available.
+
 The theChristadelphian.com adapter initially includes its complete public blog catalog, beginning May 16, 2024. Each item carries either `The Christadelphian` or `Faith Alive` as RSS category metadata. After bootstrap and Reader validation, its steady-state mode also retains the newest 200 items.
 
 ## How it works
@@ -102,7 +104,7 @@ Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Fe
 - Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone: both adapters append `Z` to a WordPress `date_gmt` value that has none.
 - Use only a byline that the source displays. Otherwise use a publication-level name and set `usedFallbackAuthor`. Never use a CMS account name.
 - Sort items newest first, and apply the rolling limit in `rolling` mode.
-- Skip a malformed record instead of failing the feed, as Tidings does. The Christadelphian adapter throws on a post with no body, which fails the whole feed.
+- Skip a malformed record instead of failing the feed. Report it in `diagnostic.skippedRecords`, as The Christadelphian adapter does.
 - Report each upstream in `diagnostic.sources`. If some data is missing, return what you have with `ok: false` and `partial: true`. If every upstream fails and there are no records, throw an error. The Worker turns it into a 502.
 
 ### 3. Add the routes

@@ -318,22 +318,36 @@ export async function buildChristadelphianFeed(
   if (!source.diagnostic.ok && source.records.length === 0) {
     throw new Error(`The Christadelphian source failed: ${source.diagnostic.error}`);
   }
+  const skippedRecords: string[] = [];
   let items = source.records
-    .map(mapPost)
+    .flatMap((record) => {
+      try {
+        return [mapPost(record)];
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        skippedRecords.push(`${record.link}: ${reason}`);
+        return [];
+      }
+    })
     .sort(
       (left, right) => new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime(),
     );
+  if (items.length === 0 && skippedRecords.length > 0) {
+    throw new Error(`The Christadelphian source has no usable posts: ${skippedRecords[0]}`);
+  }
   if (options.mode === "rolling") items = items.slice(0, options.rollingLimit);
   const generatedAt = (options.now ?? (() => new Date()))().toISOString();
+  const complete = source.diagnostic.ok && skippedRecords.length === 0;
   return {
     items,
     diagnostic: {
-      ok: source.diagnostic.ok,
-      partial: !source.diagnostic.ok,
+      ok: complete,
+      partial: !complete,
       generatedAt,
       mode: options.mode,
       sources: { posts: source.diagnostic },
       mergedItems: items.length,
+      skippedRecords,
       authorFallbacks: items.filter((item) => item.usedFallbackAuthor).length,
       newest: items[0]
         ? {

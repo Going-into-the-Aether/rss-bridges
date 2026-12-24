@@ -4,6 +4,7 @@
 
 ### 2026-12-23
 
+- Made The Christadelphian adapter skip a post that has no usable body instead of failing the whole feed. Status lists skipped posts in `skippedRecords` and reports a partial feed.
 - Updated `domutils` to 4.1.2 and `@types/sanitize-html` to 2.16.2 in the lockfile, which clears six high-severity denial-of-service advisories. Only installed versions change.
 - Documented how to add an adapter in the README, from checking the source to subscribing in Reader.
 

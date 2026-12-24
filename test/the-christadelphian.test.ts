@@ -131,6 +131,49 @@ describe("theChristadelphian.com adapter", () => {
     expect(result.diagnostic.sources.posts.recordsFetched).toBe(1);
   });
 
+  it("skips a post with no usable body and reports it without failing the feed", async () => {
+    const emptyUrl = "https://thechristadelphian.com/blog/the-christadelphian/video-only/";
+    const result = await buildChristadelphianFeed({
+      mode: "bootstrap",
+      bootstrapAfter: "2024-01-01T00:00:00Z",
+      rollingLimit: 200,
+      fetcher: (async () =>
+        jsonPage([
+          post({ id: 2, link: emptyUrl, content: { rendered: "<script>embed()</script>" } }),
+          post(),
+        ])) as typeof fetch,
+    });
+    expect(result.items.map((item) => item.id)).toEqual(["the-christadelphian:117869"]);
+    expect(result.diagnostic).toMatchObject({
+      ok: false,
+      partial: true,
+      mergedItems: 1,
+      skippedRecords: [`${emptyUrl}: Post 2 has no usable article body`],
+    });
+    expect(result.diagnostic.sources.posts).toMatchObject({ ok: true, recordsFetched: 2 });
+  });
+
+  it("reports no skipped posts when every post is usable", async () => {
+    const result = await buildChristadelphianFeed({
+      mode: "bootstrap",
+      bootstrapAfter: "2024-01-01T00:00:00Z",
+      rollingLimit: 200,
+      fetcher: (async () => jsonPage([post()])) as typeof fetch,
+    });
+    expect(result.diagnostic).toMatchObject({ ok: true, partial: false, skippedRecords: [] });
+  });
+
+  it("fails clearly when no fetched post is usable", async () => {
+    await expect(
+      buildChristadelphianFeed({
+        mode: "bootstrap",
+        bootstrapAfter: "2024-01-01T00:00:00Z",
+        rollingLimit: 200,
+        fetcher: (async () => jsonPage([post({ content: { rendered: "" } })])) as typeof fetch,
+      }),
+    ).rejects.toThrow("no usable posts");
+  });
+
   it("falls back when Worker egress receives HTML instead of WordPress JSON", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
