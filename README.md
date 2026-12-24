@@ -83,6 +83,59 @@ READWISE_TOKEN='<runtime-secret>' \
 
 Do not store the token in the repository or a committed environment file. Reader deduplicates saves by canonical URL. A repeated run reports existing documents separately from newly created documents. The importer defaults to Later and stays below Reader's save and exact-list rate limits. Reader saves retry HTTP 429 and transient 5xx responses with bounded exponential backoff, honor `Retry-After`, and report the canonical article URL on permanent or exhausted failures. An applied import exits nonzero if any save fails or any accepted document is rejected or remains missing after reconciliation.
 
+## Adding an adapter
+
+Add an adapter when a source publishes no feed, or a feed that drops bylines, dates or full text, and Reader cannot use the source directly. Write one adapter per source, when it is needed. Open a child issue of [#52](https://github.com/Going-into-the-Aether/rss-bridges/issues/52) for each source.
+
+### 1. Check what the source offers
+
+Look for `<link rel="alternate">` in the page head, then try `/feed` and `/rss`. If a feed exists, check that its items have bylines, dates and full text. If they do, subscribe to it in Reader and stop here.
+
+Then try `/wp-json/wp/v2/posts`. A WordPress API is not a feed, and finding one does not rule out an adapter. It is the best upstream for one: both existing adapters read the WordPress API. A site can also use custom post types, as Tidings does with `magazine` and `articles`.
+
+### 2. Write the adapter
+
+Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Feed(options)` function that returns a `FeedResult` from `src/types.ts`. Accept optional `fetcher` and `now` options so that tests need no network or clock.
+
+- Map each record to a `FeedItem`. Use `stripHtml`, `decodeHtmlEntities` and `sanitizeHtmlContent` from `src/html.ts`, and pass the source's origin to `sanitizeHtmlContent` so that relative links resolve.
+- Put the full sanitized body in `contentHtml`. `src/rss.ts` writes it to both `description` and `content:encoded`. The item's own `description` field is an excerpt and does not appear in the RSS.
+- Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone: both adapters append `Z` to a WordPress `date_gmt` value that has none.
+- Use only a byline that the source displays. Otherwise use a publication-level name and set `usedFallbackAuthor`. Never use a CMS account name.
+- Sort items newest first, and apply the rolling limit in `rolling` mode.
+- Skip a malformed record instead of failing the feed, as Tidings does. The Christadelphian adapter throws on a post with no body, which fails the whole feed.
+- Report each upstream in `diagnostic.sources`. If some data is missing, return what you have with `ok: false` and `partial: true`. If every upstream fails and there are no records, throw an error. The Worker turns it into a 502.
+
+### 3. Add the routes
+
+In `src/index.ts`:
+
+1. Import the build function. Add the source's settings to `Env`, and write a `<source>Options(env)` function with safe defaults. Set the production values under `vars` in `wrangler.jsonc`.
+2. Add a function that builds the feed and calls `renderRss` with its title, home URL, `feedUrl`, description and language. Keep the same response headers and the partial or complete cache lifetime.
+3. Add a `/<source>/status` block that calls `generateStatusResponse` with its own canonical path.
+4. Accept `/<source>` and `/<source>/feed`, and add them to the 404 check.
+5. Replace the two `isTidings ? ... : ...` expressions, which choose the cache key and the feed. They assume only two feeds, so a third would get The Christadelphian's cached response and content.
+
+### 4. Test it
+
+Add `test/<source>.test.ts` with a stub `fetcher`. Cover field mapping, bylines and the fallback author, pagination, a partial failure and a total failure. In `test/handler.test.ts`, cover the option defaults, the feed route, its cache key, and the status route with `GET` and `HEAD`. Then run:
+
+```bash
+npm test
+npm run type-check
+npm run lint
+npm run format:check
+```
+
+### 5. Update the docs
+
+Add the feed and status routes to the [Live service](#live-service) table, and the adapter to [How it works](#how-it-works). Add a `CHANGELOG.md` entry.
+
+### 6. Deploy and subscribe
+
+After the pull request merges and the deployment is approved, follow [Deployment](#deployment). Open `https://feeds.atwood.fyi/<source>/status` and check `ok`, `partial` and `mergedItems`. Do this even if local runs passed, because a publisher can block Cloudflare's network. The Christadelphian adapter has a snapshot fallback for that reason.
+
+Then subscribe to `https://feeds.atwood.fyi/<source>` in Reader. If the source belongs on the public reading list, add it to `public/reading.opml` in `csatwood/Atwood.fyi`. Link to the source's own site, not to the bridge.
+
 ## Deployment
 
 ```bash
