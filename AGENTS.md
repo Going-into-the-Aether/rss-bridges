@@ -38,7 +38,6 @@ Provide stable, metadata-rich RSS endpoints through one reusable Cloudflare Work
 ## Do Not
 
 - Commit secrets or generated AI context files.
-- Rename `AGENT.md`.
 - Use the legacy Tidings RSS feed as an upstream source.
 - Treat `fm_dev` as an article byline.
 - Remove failed-author diagnostics to make the status endpoint appear healthier.

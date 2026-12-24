@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-24
+
+- Renamed `AGENT.md` to `AGENTS.md`, the name Codex and Claude Code load by themselves, and removed the rule against renaming it.
+
 ### 2026-12-23
 
 - Made a reviewed Tidings byline carry over when Tidings moves an item from `/magazine/` to `/articles/`, so the item keeps its author.
