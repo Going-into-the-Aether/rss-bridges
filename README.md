@@ -27,7 +27,7 @@ The theChristadelphian.com adapter initially includes its complete public blog c
 - `scripts/publish-christadelphian-snapshot.sh` refreshes the approved public snapshot on the isolated `data` branch every six hours from a scheduled macOS host. The Worker uses it only when every direct WordPress endpoint is unavailable to Cloudflare egress.
 - `src/rss.ts` serializes the shared feed model as RSS 2.0.
 - `src/index.ts` provides Worker routing, diagnostics, and explicit edge caching.
-- `src/data/tidings-author-overrides.json` preserves reviewed historical bylines when source markup is insufficient.
+- `src/data/tidings-author-overrides.json` preserves reviewed historical bylines when source markup is insufficient. An entry for a `/magazine/` URL also covers the item after Tidings moves it to `/articles/`.
 
 The Worker rejects incomplete historical imports, publishes partial-source diagnostics, and uses a shorter cache lifetime for partial responses. Status responses use their own canonical cache keys, so repeated monitoring reuses complete or partial diagnostics without rebuilding the upstream feed on every request. Relay-backed diagnostics identify the raw snapshot endpoint and its `snapshotGeneratedAt` timestamp.
 

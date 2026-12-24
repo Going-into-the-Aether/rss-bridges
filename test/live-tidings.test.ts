@@ -38,9 +38,7 @@ live("live Tidings integration", () => {
 
     const belinda = result.items.find((item) => item.url.endsWith("/articles/habits-of-grace/"));
     expect(belinda?.authors, JSON.stringify(belinda)).toContain("Belinda Stone");
-    const greece = result.items.find((item) =>
-      item.url.endsWith("/magazine/bible-weekend-in-greece/"),
-    );
+    const greece = result.items.find((item) => item.url.endsWith("/bible-weekend-in-greece/"));
     expect(greece?.authors).toEqual(["James Andrews", "Steve Petrou"]);
     const storm = result.items.find((item) =>
       item.url.endsWith("/articles/what-the-storm-left-behind/"),

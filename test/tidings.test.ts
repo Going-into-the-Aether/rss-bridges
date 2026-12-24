@@ -579,6 +579,50 @@ describe("Tidings source aggregation", () => {
     expect(result.diagnostic.authorFallbacks).toBe(0);
   });
 
+  it("keeps a reviewed author when an item moves from magazine to articles", async () => {
+    const at = (id: number, slug: string) => ({
+      id,
+      type: "articles",
+      date_gmt: "2026-01-01T00:00:00",
+      link: `https://tidings.org/articles/${slug}/`,
+      title: { rendered: slug },
+      content: { rendered: "<p>Body without a signature.</p>" },
+    });
+    const fetcher = (async (input: RequestInfo | URL) =>
+      new Response(
+        JSON.stringify(
+          String(input).includes("/articles?")
+            ? [at(1, "moved"), at(2, "moved-unsigned"), at(3, "exact-wins"), at(4, "unknown")]
+            : [],
+        ),
+        { headers: { "X-WP-TotalPages": "1" } },
+      )) as typeof fetch;
+
+    const result = await buildTidingsFeed({
+      mode: "bootstrap",
+      bootstrapAfter: "2025-01-01T00:00:00Z",
+      rollingLimit: 200,
+      authorOverrides: {
+        "https://tidings.org/magazine/moved/": ["Belinda Stone"],
+        "https://tidings.org/magazine/moved-unsigned/": [],
+        "https://tidings.org/magazine/exact-wins/": ["Old Name"],
+        "https://tidings.org/articles/exact-wins/": ["New Name"],
+      },
+      fetcher,
+    });
+    const authors = Object.fromEntries(result.items.map((item) => [item.title, item.authors]));
+
+    expect(authors).toEqual({
+      moved: ["Belinda Stone"],
+      "moved-unsigned": ["The Christadelphian Tidings"],
+      "exact-wins": ["New Name"],
+      unknown: ["The Christadelphian Tidings"],
+    });
+    expect(result.diagnostic.unresolvedAuthorUrls).toEqual([
+      "https://tidings.org/articles/unknown/",
+    ]);
+  });
+
   it("reports unresolved canonical author URLs and crosses the default threshold", async () => {
     const unsigned = record({
       link: "https://TIDINGS.org/articles/future-layout?utm_source=test",
