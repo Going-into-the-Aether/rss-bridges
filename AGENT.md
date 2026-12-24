@@ -2,7 +2,7 @@
 
 ## Objective
 
-Provide stable, metadata-rich RSS endpoints through one reusable Cloudflare Worker. Each source-specific adapter retrieves canonical content and maps it into a shared feed model. Tidings.org is the first adapter.
+Provide stable, metadata-rich RSS endpoints through one reusable Cloudflare Worker. Each source-specific adapter retrieves canonical content and maps it into a shared feed model.
 
 ## Stack
 
@@ -26,7 +26,7 @@ Provide stable, metadata-rich RSS endpoints through one reusable Cloudflare Work
 | Script / File             | Purpose                                               |
 | ------------------------- | ----------------------------------------------------- |
 | `src/index.ts`            | HTTP routing and edge-cache behavior                  |
-| `src/adapters/tidings.ts` | Tidings WordPress retrieval and metadata extraction   |
+| `src/adapters/`           | One file per source; see README, "Adding an adapter"   |
 | `src/rss.ts`              | RSS 2.0 serialization                                 |
 | `wrangler.jsonc`          | Cloudflare deployment and custom-domain configuration |
 
