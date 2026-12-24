@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-23
+
+- Updated `domutils` to 4.1.2 and `@types/sanitize-html` to 2.16.2 in the lockfile, which clears six high-severity denial-of-service advisories. Only installed versions change.
+
 ### 2026-12-21
 
 - Added the MIT License for the code. Publisher content in the feeds, test fixtures and `data` branch is not covered.
