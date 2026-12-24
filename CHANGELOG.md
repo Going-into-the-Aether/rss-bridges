@@ -4,6 +4,7 @@
 
 ### 2026-12-23
 
+- Added the visible bylines for 12 recent Tidings items, so they show their real authors and the Tidings status can report `ok: true` again.
 - Made The Christadelphian adapter skip a post it cannot map, such as one with no usable body, instead of failing the whole feed. The status route lists each skipped post in `sources.posts.skippedRecords` with its ID, URL and reason. The feed still fails if no post is usable.
 - Updated `domutils` to 4.1.2 and `@types/sanitize-html` to 2.16.2 in the lockfile, which clears six high-severity denial-of-service advisories. Only installed versions change.
 - Documented how to add an adapter in the README, from checking the source to subscribing in Reader.
