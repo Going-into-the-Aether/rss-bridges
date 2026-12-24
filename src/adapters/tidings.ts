@@ -140,6 +140,17 @@ export function normalizeCanonicalUrl(value: string): string {
   return url.toString();
 }
 
+// Tidings moves an item from /magazine/ to /articles/ after its issue closes.
+function reviewedAuthors(
+  overrides: Record<string, string[]>,
+  canonicalUrl: string,
+): string[] | undefined {
+  return (
+    overrides[canonicalUrl] ??
+    overrides[canonicalUrl.replace(`${BASE_URL}/articles/`, `${BASE_URL}/magazine/`)]
+  );
+}
+
 function descriptionFrom(record: WordPressRecord): string {
   const excerpt = stripHtml(record.excerpt?.rendered ?? "");
   if (excerpt) return excerpt;
@@ -170,7 +181,7 @@ async function mapRecord(
 ): Promise<FeedItem> {
   const content = record.content?.rendered ?? "";
   const canonicalUrl = normalizeCanonicalUrl(record.link);
-  const override = authorOverrides[canonicalUrl];
+  const override = reviewedAuthors(authorOverrides, canonicalUrl);
   let authors = override?.length ? override : extractAuthors(content);
   if (authors.length === 0 && allowPageFallback) {
     authors = await fallbackAuthorsFromPage(record.link, fetcher);
@@ -210,7 +221,7 @@ async function mapInBatches(
               try {
                 return (
                   extractAuthors(record.content?.rendered ?? "").length === 0 &&
-                  !authorOverrides[normalizeCanonicalUrl(record.link)]
+                  !reviewedAuthors(authorOverrides, normalizeCanonicalUrl(record.link))
                 );
               } catch {
                 return false;
@@ -426,7 +437,9 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
   );
   const sourceFailed = sourceResults.some((result) => !result.diagnostic.ok);
   const unresolvedAuthorUrls = items
-    .filter((item) => item.usedFallbackAuthor && authorOverrides[item.url]?.length !== 0)
+    .filter(
+      (item) => item.usedFallbackAuthor && reviewedAuthors(authorOverrides, item.url)?.length !== 0,
+    )
     .map((item) => item.url);
   const authorFallbackThreshold = options.authorFallbackThreshold ?? 0;
   const authorFallbackExceeded = unresolvedAuthorUrls.length > authorFallbackThreshold;
