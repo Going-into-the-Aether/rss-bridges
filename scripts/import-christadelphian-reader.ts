@@ -55,6 +55,7 @@ console.log(
         ]),
       ),
       authorFallbacks: feed.diagnostic.authorFallbacks,
+      skippedRecords: feed.diagnostic.sources.posts.skippedRecords,
     },
     null,
     2,

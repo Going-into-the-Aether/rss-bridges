@@ -131,6 +131,44 @@ describe("theChristadelphian.com adapter", () => {
     expect(result.diagnostic.sources.posts.recordsFetched).toBe(1);
   });
 
+  it("skips a post with no usable body and reports it in the diagnostics", async () => {
+    const emptyPost = post({
+      id: 117900,
+      link: "https://thechristadelphian.com/blog/the-christadelphian/empty/",
+      content: { rendered: "<script>ignored()</script>" },
+    });
+    const result = await buildChristadelphianFeed({
+      mode: "rolling",
+      bootstrapAfter: "2024-01-01T00:00:00Z",
+      rollingLimit: 200,
+      fetcher: (async () => jsonPage([emptyPost, post()])) as typeof fetch,
+    });
+
+    expect(result.items.map((item) => item.id)).toEqual(["the-christadelphian:117869"]);
+    expect(result.diagnostic).toMatchObject({ ok: true, partial: false, mergedItems: 1 });
+    expect(result.diagnostic.sources.posts).toMatchObject({
+      recordsFetched: 2,
+      skippedRecords: [
+        {
+          id: 117900,
+          url: "https://thechristadelphian.com/blog/the-christadelphian/empty/",
+          reason: "Post 117900 has no usable article body",
+        },
+      ],
+    });
+  });
+
+  it("fails instead of publishing an empty feed when every post is unusable", async () => {
+    await expect(
+      buildChristadelphianFeed({
+        mode: "rolling",
+        bootstrapAfter: "2024-01-01T00:00:00Z",
+        rollingLimit: 200,
+        fetcher: (async () => jsonPage([post({ content: { rendered: "" } })])) as typeof fetch,
+      }),
+    ).rejects.toThrow("no usable posts");
+  });
+
   it("falls back when Worker egress receives HTML instead of WordPress JSON", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));

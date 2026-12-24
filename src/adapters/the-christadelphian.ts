@@ -1,5 +1,5 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
-import type { FeedItem, FeedResult, SourceDiagnostic } from "../types";
+import type { FeedItem, FeedResult, SkippedRecord, SourceDiagnostic } from "../types";
 
 const BASE_URL = "https://thechristadelphian.com";
 const POSTS_ENDPOINT = `${BASE_URL}/wp-json/wp/v2/posts`;
@@ -182,6 +182,26 @@ function mapPost(record: ChristadelphianPost): FeedItem {
   };
 }
 
+function mapPosts(records: ChristadelphianPost[]): {
+  items: FeedItem[];
+  skippedRecords: SkippedRecord[];
+} {
+  const items: FeedItem[] = [];
+  const skippedRecords: SkippedRecord[] = [];
+  for (const record of records) {
+    try {
+      items.push(mapPost(record));
+    } catch (error) {
+      skippedRecords.push({
+        id: record.id,
+        url: record.link,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { items, skippedRecords };
+}
+
 function exclusiveAfter(inclusiveStart: string): string {
   const start = new Date(inclusiveStart);
   if (Number.isNaN(start.getTime())) throw new Error(`Invalid bootstrap start: ${inclusiveStart}`);
@@ -318,11 +338,15 @@ export async function buildChristadelphianFeed(
   if (!source.diagnostic.ok && source.records.length === 0) {
     throw new Error(`The Christadelphian source failed: ${source.diagnostic.error}`);
   }
-  let items = source.records
-    .map(mapPost)
-    .sort(
-      (left, right) => new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime(),
+  const mapped = mapPosts(source.records);
+  if (mapped.items.length === 0 && mapped.skippedRecords.length > 0) {
+    throw new Error(
+      `The Christadelphian source returned no usable posts: ${mapped.skippedRecords[0].reason}`,
     );
+  }
+  let items = mapped.items.sort(
+    (left, right) => new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime(),
+  );
   if (options.mode === "rolling") items = items.slice(0, options.rollingLimit);
   const generatedAt = (options.now ?? (() => new Date()))().toISOString();
   return {
@@ -332,7 +356,7 @@ export async function buildChristadelphianFeed(
       partial: !source.diagnostic.ok,
       generatedAt,
       mode: options.mode,
-      sources: { posts: source.diagnostic },
+      sources: { posts: { ...source.diagnostic, skippedRecords: mapped.skippedRecords } },
       mergedItems: items.length,
       authorFallbacks: items.filter((item) => item.usedFallbackAuthor).length,
       newest: items[0]
