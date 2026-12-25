@@ -194,35 +194,45 @@ describe("theChristadelphian.com adapter", () => {
     expect(result.diagnostic.sources.posts.endpoint).toContain("rest_route");
   });
 
-  it("uses the approved data-branch snapshot when every live endpoint is intercepted", async () => {
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input));
-      if (url.hostname === "raw.githubusercontent.com") {
-        return new Response(
-          JSON.stringify({ fetchedAt: "2026-08-28T20:00:00Z", posts: [post()] }),
-          { headers: { "Content-Type": "text/plain; charset=utf-8" } },
-        );
-      }
-      return new Response("<html>Intercepted</html>", {
-        status: 200,
-        headers: { "Content-Type": "text/html" },
+  it.each([
+    { now: "2026-08-29T19:59:59Z", ok: true, error: undefined },
+    { now: "2026-08-29T20:00:00Z", ok: false, error: expect.stringContaining("24 hours old") },
+    { now: "2026-09-15T01:00:00Z", ok: false, error: expect.stringContaining("413 hours old") },
+  ])(
+    "serves the snapshot when live endpoints fail, with ok: $ok at $now",
+    async ({ now, ok, error }) => {
+      const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.hostname === "raw.githubusercontent.com") {
+          return new Response(
+            JSON.stringify({ fetchedAt: "2026-08-28T20:00:00Z", posts: [post()] }),
+            { headers: { "Content-Type": "text/plain; charset=utf-8" } },
+          );
+        }
+        return new Response("<html>Intercepted</html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        });
       });
-    });
 
-    const result = await buildChristadelphianFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2024-01-01T00:00:00Z",
-      rollingLimit: 200,
-      fetcher: fetcher as typeof fetch,
-    });
+      const result = await buildChristadelphianFeed({
+        mode: "bootstrap",
+        bootstrapAfter: "2024-01-01T00:00:00Z",
+        rollingLimit: 200,
+        fetcher: fetcher as typeof fetch,
+        now: () => new Date(now),
+      });
 
-    expect(result.items).toHaveLength(1);
-    expect(fetcher).toHaveBeenCalledTimes(4);
-    expect(result.diagnostic.sources.posts).toMatchObject({
-      ok: true,
-      fallback: true,
-      snapshotGeneratedAt: "2026-08-28T20:00:00Z",
-    });
-    expect(result.diagnostic.sources.posts.endpoint).toContain("/data/");
-  });
+      expect(result.items).toHaveLength(1);
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      expect(result.diagnostic).toMatchObject({ ok, partial: !ok });
+      expect(result.diagnostic.sources.posts).toMatchObject({
+        ok,
+        fallback: true,
+        snapshotGeneratedAt: "2026-08-28T20:00:00Z",
+      });
+      expect(result.diagnostic.sources.posts.error).toEqual(error);
+      expect(result.diagnostic.sources.posts.endpoint).toContain("/data/");
+    },
+  );
 });

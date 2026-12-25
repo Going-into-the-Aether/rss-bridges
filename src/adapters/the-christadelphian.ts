@@ -10,6 +10,8 @@ const POSTS_ENDPOINTS = [
 ] as const;
 const SNAPSHOT_ENDPOINT =
   "https://raw.githubusercontent.com/Going-into-the-Aether/rss-bridges/data/the-christadelphian-posts.json";
+// A LaunchAgent refreshes the snapshot every six hours. A day means four missed runs.
+const SNAPSHOT_MAX_AGE_HOURS = 24;
 const FALLBACK_AUTHOR = "The Christadelphian Office";
 const CATEGORY_LABELS: Record<number, string> = {
   1300: "The Christadelphian",
@@ -59,7 +61,7 @@ interface ChristadelphianSnapshot {
   posts: ChristadelphianPost[];
 }
 
-async function fetchSnapshot(fetcher: typeof fetch): Promise<SourceFetch> {
+async function fetchSnapshot(fetcher: typeof fetch, now: Date): Promise<SourceFetch> {
   const response = await fetcher(SNAPSHOT_ENDPOINT, {
     headers: { "User-Agent": "rss-bridges/1.0 (+https://feeds.atwood.fyi)" },
   });
@@ -71,15 +73,20 @@ async function fetchSnapshot(fetcher: typeof fetch): Promise<SourceFetch> {
   if (!Array.isArray(snapshot.posts) || snapshot.posts.length === 0) {
     throw new Error("snapshot has no posts array");
   }
+  const ageHours = Math.floor((now.getTime() - new Date(snapshot.fetchedAt).getTime()) / 3_600_000);
+  const stale = ageHours >= SNAPSHOT_MAX_AGE_HOURS;
   return {
     records: snapshot.posts,
     diagnostic: {
-      ok: true,
+      ok: !stale,
       endpoint: SNAPSHOT_ENDPOINT,
       pagesFetched: 1,
       recordsFetched: snapshot.posts.length,
       fallback: true,
       snapshotGeneratedAt: snapshot.fetchedAt,
+      ...(stale
+        ? { error: `snapshot is ${ageHours} hours old; its publisher may have stopped` }
+        : {}),
     },
   };
 }
@@ -301,7 +308,7 @@ async function fetchPosts(options: ChristadelphianOptions): Promise<SourceFetch>
   } catch (error) {
     if (records.length === 0) {
       try {
-        return await fetchSnapshot(fetcher);
+        return await fetchSnapshot(fetcher, options.now?.() ?? new Date());
       } catch (snapshotError) {
         const liveError = error instanceof Error ? error.message : String(error);
         const relayError =
