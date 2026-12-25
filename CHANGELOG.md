@@ -4,6 +4,7 @@
 
 ### 2026-12-24
 
+- Made The Christadelphian status report `ok: false` and `partial: true` when its snapshot is a day old or older. The feed still serves the posts. Before, a stopped snapshot publisher looked healthy.
 - Added tests that each feed and status route returns an uncached `502` when every source is down.
 - Added `docs/end-to-end-check.md`, the steps to run the Worker locally and check both feeds.
 - Renamed `AGENT.md` to `AGENTS.md`, the name Codex and Claude Code load by themselves, and removed the rule against renaming it.
