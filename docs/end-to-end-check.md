@@ -112,6 +112,6 @@ The `curl` must fail to connect. The pattern includes this checkout's path, so i
 ## What this does not prove
 
 - That Cloudflare can reach the publishers. They can block Cloudflare's network while your machine gets through.
-- The snapshot fallback or the `502` response. A healthy run uses neither. Unit tests cover the fallback and a total source failure with stubs, but none asserts the `502`.
+- The snapshot fallback or the `502` response. A healthy run uses neither. Unit tests cover both with stubs.
 - The custom domain, edge caching, version metadata and the settings of the deployed Worker.
 - How Readwise Reader imports or shows the items.
