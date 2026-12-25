@@ -34,6 +34,7 @@ Provide stable, metadata-rich RSS endpoints through one reusable Cloudflare Work
 
 - Review Cloudflare Worker changes against the current platform documentation.
 - Run the verification commands documented in `README.md` before deployment.
+- To exercise the running Worker, follow `docs/end-to-end-check.md`.
 
 ## Do Not
 

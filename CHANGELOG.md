@@ -4,6 +4,7 @@
 
 ### 2026-12-24
 
+- Added `docs/end-to-end-check.md`, the steps to run the Worker locally and check both feeds.
 - Renamed `AGENT.md` to `AGENTS.md`, the name Codex and Claude Code load by themselves, and removed the rule against renaming it.
 
 ### 2026-12-23

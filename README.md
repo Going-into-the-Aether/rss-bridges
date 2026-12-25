@@ -58,6 +58,8 @@ npm run format:check
 npm run dev
 ```
 
+To run the Worker against the live sources and check both feeds, follow the [end-to-end check](docs/end-to-end-check.md).
+
 Refresh the committed historical author index when Tidings markup changes or diagnostics report new fallbacks:
 
 ```bash
