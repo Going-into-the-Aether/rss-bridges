@@ -68,6 +68,32 @@ describe("HTTP routing", () => {
     expect(disallowed.status).toBe(405);
   });
 
+  it.each([
+    ["/tidings", "All Tidings sources failed"],
+    ["/tidings/status", "All Tidings sources failed"],
+    ["/the-christadelphian", "The Christadelphian source failed"],
+    ["/the-christadelphian/status", "The Christadelphian source failed"],
+  ])("returns an uncached 502 for %s when every source is down", async (path, message) => {
+    const fetcher = vi.fn(async () => new Response("down", { status: 503 }));
+    vi.stubGlobal("fetch", fetcher);
+    const cache = new MemoryCache();
+    const waitUntil = vi.fn();
+    const response = await handleRequest(
+      new Request(`https://feeds.atwood.fyi${path}`),
+      {},
+      { waitUntil },
+      cache,
+    );
+    vi.unstubAllGlobals();
+
+    expect(fetcher).toHaveBeenCalled();
+    expect(response.status).toBe(502);
+    expect(response.headers.get("Content-Type")).toBe("application/json; charset=UTF-8");
+    expect(await response.json()).toEqual({ ok: false, error: expect.stringContaining(message) });
+    expect(waitUntil).not.toHaveBeenCalled();
+    expect(cache.values.size).toBe(0);
+  });
+
   it("serves a cached feed without regeneration", async () => {
     const cache = new MemoryCache();
     const key = new Request("https://feeds.atwood.fyi/tidings");
