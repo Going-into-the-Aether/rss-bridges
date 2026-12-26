@@ -48,17 +48,17 @@ export interface ReaderImportDocumentOptions {
 
 export interface ReaderSaveOptions {
   maxAttempts?: number;
-  baseDelayMilliseconds?: number;
-  maxDelayMilliseconds?: number;
   wait?: (milliseconds: number) => Promise<void>;
-  now?: () => number;
 }
 
 export interface ReaderReconciliationOptions {
   maxAttempts?: number;
-  pollDelayMilliseconds?: number;
   wait?: (milliseconds: number) => Promise<void>;
 }
+
+const BASE_DELAY_MILLISECONDS = 1_000;
+const MAX_DELAY_MILLISECONDS = 60_000;
+const POLL_DELAY_MILLISECONDS = 3_100;
 
 export function assertCompleteFeed(feed: FeedResult, sourceName = "Tidings"): void {
   if (!feed.diagnostic.ok || feed.diagnostic.partial) {
@@ -96,14 +96,8 @@ export async function saveReaderDocument(
   options: ReaderSaveOptions = {},
 ): Promise<ReaderSaveResult> {
   const maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? 4));
-  const baseDelayMilliseconds = Math.max(0, options.baseDelayMilliseconds ?? 1_000);
-  const maxDelayMilliseconds = Math.max(
-    baseDelayMilliseconds,
-    options.maxDelayMilliseconds ?? 60_000,
-  );
   const wait =
     options.wait ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
-  const now = options.now ?? Date.now;
 
   let attempt = 0;
   while (true) {
@@ -129,7 +123,7 @@ export async function saveReaderDocument(
     if (retryable && attempt < maxAttempts) {
       await response.text();
       const retryAfter = response.headers.get("Retry-After");
-      let delay = baseDelayMilliseconds * 2 ** (attempt - 1);
+      let delay = BASE_DELAY_MILLISECONDS * 2 ** (attempt - 1);
       const normalizedRetryAfter = retryAfter?.trim();
       if (normalizedRetryAfter) {
         const seconds = Number(normalizedRetryAfter);
@@ -137,9 +131,9 @@ export async function saveReaderDocument(
         const retryDate = unsignedSeconds ? Number.NaN : Date.parse(normalizedRetryAfter);
         if (unsignedSeconds && Number.isFinite(seconds)) delay = seconds * 1_000;
         else if (!/^[+-]?\d/.test(normalizedRetryAfter) && Number.isFinite(retryDate))
-          delay = Math.max(0, retryDate - now());
+          delay = Math.max(0, retryDate - Date.now());
       }
-      await wait(Math.min(delay, maxDelayMilliseconds));
+      await wait(Math.min(delay, MAX_DELAY_MILLISECONDS));
       continue;
     }
 
@@ -159,7 +153,6 @@ export async function reconcileReaderDocument(
   options: ReaderReconciliationOptions = {},
 ): Promise<ReaderReconciliationResult> {
   const maxAttempts = Math.max(1, Math.floor(options.maxAttempts ?? 4));
-  const pollDelayMilliseconds = Math.max(3_100, options.pollDelayMilliseconds ?? 3_100);
   const wait =
     options.wait ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
 
@@ -178,7 +171,7 @@ export async function reconcileReaderDocument(
         Number.isFinite(retryAfterSeconds) && retryAfterSeconds >= 0
           ? retryAfterSeconds * 1_000
           : 0;
-      await wait(Math.max(pollDelayMilliseconds, retryAfterMilliseconds));
+      await wait(Math.max(POLL_DELAY_MILLISECONDS, retryAfterMilliseconds));
       continue;
     }
     if (response.status !== 200) {
@@ -200,7 +193,7 @@ export async function reconcileReaderDocument(
     const document = body.results?.find((candidate) => candidate.id === documentId);
     if (!document) {
       if (attempt < maxAttempts) {
-        await wait(pollDelayMilliseconds);
+        await wait(POLL_DELAY_MILLISECONDS);
         continue;
       }
       return { status: "missing", reason: "document not found by exact id" };
@@ -215,7 +208,7 @@ export async function reconcileReaderDocument(
     const missingTags = expected.tags.some((tag) => !retainedTags.has(tag));
     if (missingContent || missingTags) {
       if (attempt < maxAttempts) {
-        await wait(pollDelayMilliseconds);
+        await wait(POLL_DELAY_MILLISECONDS);
         continue;
       }
       return {
@@ -255,8 +248,6 @@ export async function importReaderBacklog(
   const wait =
     options.wait ?? ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
   for (const [index, item] of items.entries()) {
-    let saved: ReaderSaveResult;
-    let document: ReaderDocument;
     try {
       const documentOptions = options.documentOptions
         ? {
@@ -264,31 +255,23 @@ export async function importReaderBacklog(
             tags: options.documentOptions.tags(item),
           }
         : undefined;
-      document = toReaderDocument(item, options.location, documentOptions);
-      saved = await options.save(document);
+      const document = toReaderDocument(item, options.location, documentOptions);
+      const saved = await options.save(document);
       if (saved.status === 201) result.created += 1;
       else result.existing += 1;
-    } catch (error) {
-      result.failed += 1;
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(message.startsWith(`${item.url}:`) ? message : `${item.url}: ${message}`);
-      if (index < items.length - 1) await wait(options.reconcile ? 3_100 : 1_300);
-      continue;
-    }
-    if (options.reconcile) {
-      try {
+      if (options.reconcile) {
         const reconciliation = await options.reconcile(document, saved);
         result[reconciliation.status] += 1;
         if (reconciliation.status !== "retained") {
           console.error(`${item.url}: ${reconciliation.reason ?? reconciliation.status}`);
         }
-      } catch (error) {
-        result.failed += 1;
-        const message = error instanceof Error ? error.message : String(error);
-        console.error(message.startsWith(`${item.url}:`) ? message : `${item.url}: ${message}`);
       }
+    } catch (error) {
+      result.failed += 1;
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(message.startsWith(`${item.url}:`) ? message : `${item.url}: ${message}`);
     }
-    if (index < items.length - 1) await wait(options.reconcile ? 3_100 : 1_300);
+    if (index < items.length - 1) await wait(options.reconcile ? POLL_DELAY_MILLISECONDS : 1_300);
   }
   return result;
 }
