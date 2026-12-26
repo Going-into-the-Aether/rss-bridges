@@ -19,7 +19,6 @@ describe("HTTP routing", () => {
       mode: "rolling",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       authorFallbackThreshold: 0,
     });
   });
@@ -28,11 +27,6 @@ describe("HTTP routing", () => {
     expect(tidingsOptions({ TIDINGS_AUTHOR_FALLBACK_THRESHOLD: "2" }).authorFallbackThreshold).toBe(
       2,
     );
-  });
-
-  it("disables synchronous author-page fallbacks by default", () => {
-    expect(tidingsOptions({}).pageFallbackLimit).toBe(0);
-    expect(tidingsOptions({ TIDINGS_PAGE_FALLBACK_LIMIT: "2" }).pageFallbackLimit).toBe(2);
   });
 
   it("defaults the Christadelphian feed to the complete bootstrap and rolling 200", () => {

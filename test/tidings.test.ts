@@ -211,7 +211,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap" as const,
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 2,
       authorOverrides: { "https://tidings.org/articles/reviewed-unsigned/": [] },
       fetcher: fetcher as typeof fetch,
     };
@@ -230,7 +229,7 @@ describe("Tidings source aggregation", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
 
     records = [unsigned, unknown];
-    const unreviewed = await buildTidingsFeed({ ...options, pageFallbackLimit: 0 });
+    const unreviewed = await buildTidingsFeed(options);
     expect(unreviewed.diagnostic).toMatchObject({
       ok: false,
       partial: true,
@@ -281,7 +280,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
       now: () => new Date("2026-08-27T00:00:00Z"),
     });
@@ -318,7 +316,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
 
@@ -337,7 +334,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
     expect(result.items).toHaveLength(1);
@@ -357,7 +353,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
     expect(result.items).toHaveLength(1);
@@ -377,7 +372,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       maxSourcePages: 1,
       fetcher: fetcher as typeof fetch,
     });
@@ -406,7 +400,6 @@ describe("Tidings source aggregation", () => {
       mode: "rolling",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       maxSourcePages: 3,
       fetcher: fetcher as typeof fetch,
     });
@@ -437,7 +430,6 @@ describe("Tidings source aggregation", () => {
       mode: "rolling",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 3,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
 
@@ -479,7 +471,6 @@ describe("Tidings source aggregation", () => {
       mode: "rolling",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 3,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
 
@@ -507,7 +498,6 @@ describe("Tidings source aggregation", () => {
       mode: "rolling",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 3,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
 
@@ -529,7 +519,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2030-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       fetcher: fetcher as typeof fetch,
     });
     expect(result.items).toEqual([]);
@@ -571,7 +560,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       authorOverrides: { [unsigned.link]: ["Belinda Stone"] },
       fetcher: fetcher as typeof fetch,
     });
@@ -639,7 +627,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       authorOverrides: {},
       fetcher: fetcher as typeof fetch,
     });
@@ -670,7 +657,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       authorFallbackThreshold: 1,
       authorOverrides: {},
       fetcher: fetcher as typeof fetch,
@@ -698,7 +684,6 @@ describe("Tidings source aggregation", () => {
       mode: "bootstrap",
       bootstrapAfter: "2025-01-01T00:00:00Z",
       rollingLimit: 200,
-      pageFallbackLimit: 0,
       authorOverrides: { "https://tidings.org/articles/habits-of-grace/": ["Belinda Stone"] },
       fetcher: fetcher as typeof fetch,
     });
@@ -712,7 +697,6 @@ describe("Tidings source aggregation", () => {
         mode: "bootstrap",
         bootstrapAfter: "2025-01-01T00:00:00Z",
         rollingLimit: 200,
-        pageFallbackLimit: 0,
         fetcher: fetcher as typeof fetch,
       }),
     ).rejects.toThrow("All Tidings sources failed");

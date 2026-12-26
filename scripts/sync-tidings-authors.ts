@@ -24,8 +24,6 @@ async function main(): Promise<void> {
     mode: "bootstrap",
     bootstrapAfter: "2025-01-01T00:00:00Z",
     rollingLimit: 200,
-    pageFallbackLimit: 0,
-    authorOverrides: existingOverrides,
   });
   const unresolved = result.items.filter((item) => item.usedFallbackAuthor);
   const overrides: Record<string, string[]> = { ...existingOverrides };

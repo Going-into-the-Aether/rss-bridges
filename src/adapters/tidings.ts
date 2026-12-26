@@ -27,7 +27,6 @@ export interface TidingsOptions {
   mode: "bootstrap" | "rolling";
   bootstrapAfter: string;
   rollingLimit: number;
-  pageFallbackLimit?: number;
   authorFallbackThreshold?: number;
   maxSourcePages?: number;
   // An empty array records a reviewed absence of a byline, exempt from author health failures.
@@ -142,31 +141,11 @@ function descriptionFrom(record: WordPressRecord): string {
   return `${firstParagraph.slice(0, 417).trimEnd()}…`;
 }
 
-async function fallbackAuthorsFromPage(url: string, fetcher: typeof fetch): Promise<string[]> {
-  try {
-    const response = await fetcher(url, {
-      headers: { "User-Agent": "rss-bridges/0.1 (+https://feeds.atwood.fyi/tidings)" },
-    });
-    if (!response.ok) return [];
-    return extractAuthors(await response.text());
-  } catch {
-    return [];
-  }
-}
-
-async function mapRecord(
-  record: WordPressRecord,
-  fetcher: typeof fetch,
-  allowPageFallback: boolean,
-  authorOverrides: Record<string, string[]>,
-): Promise<FeedItem> {
+function mapRecord(record: WordPressRecord, authorOverrides: Record<string, string[]>): FeedItem {
   const content = record.content?.rendered ?? "";
   const canonicalUrl = normalizeCanonicalUrl(record.link);
   const override = reviewedAuthors(authorOverrides, canonicalUrl);
-  let authors = override?.length ? override : extractAuthors(content);
-  if (authors.length === 0 && allowPageFallback) {
-    authors = await fallbackAuthorsFromPage(record.link, fetcher);
-  }
+  const authors = override?.length ? override : extractAuthors(content);
   const usedFallbackAuthor = authors.length === 0;
 
   return {
@@ -185,50 +164,17 @@ async function mapRecord(
   };
 }
 
-async function mapInBatches(
+function mapRecords(
   records: WordPressRecord[],
-  fetcher: typeof fetch,
-  pageFallbackLimit: number,
   authorOverrides: Record<string, string[]>,
-  batchSize = 10,
-): Promise<FeedItem[]> {
-  const items: FeedItem[] = [];
-  const pageFallbackIds =
-    pageFallbackLimit <= 0
-      ? new Set<string>()
-      : new Set(
-          records
-            .filter((record) => {
-              try {
-                return (
-                  extractAuthors(record.content?.rendered ?? "").length === 0 &&
-                  !reviewedAuthors(authorOverrides, normalizeCanonicalUrl(record.link))
-                );
-              } catch {
-                return false;
-              }
-            })
-            .slice(0, pageFallbackLimit)
-            .map((record) => `${record.type}:${record.id}`),
-        );
-  for (let index = 0; index < records.length; index += batchSize) {
-    const mapped = await Promise.all(
-      records.slice(index, index + batchSize).map(async (record) => {
-        try {
-          return await mapRecord(
-            record,
-            fetcher,
-            pageFallbackIds.has(`${record.type}:${record.id}`),
-            authorOverrides,
-          );
-        } catch {
-          return null;
-        }
-      }),
-    );
-    items.push(...mapped.filter((item): item is FeedItem => item !== null));
-  }
-  return items;
+): FeedItem[] {
+  return records.flatMap((record) => {
+    try {
+      return [mapRecord(record, authorOverrides)];
+    } catch {
+      return [];
+    }
+  });
 }
 
 async function fetchSource(
@@ -348,7 +294,6 @@ export function mergeItems(items: FeedItem[]): FeedItem[] {
 }
 
 export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedResult> {
-  const fetcher = options.fetcher ?? fetch;
   const authorOverrides: Record<string, string[]> =
     options.authorOverrides ?? tidingsAuthorOverrides;
   let sourceResults = await Promise.all(SOURCE_TYPES.map((source) => fetchSource(source, options)));
@@ -360,10 +305,8 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
     throw new Error(`All Tidings sources failed: ${details}`);
   }
 
-  let mapped = await mapInBatches(
+  let mapped = mapRecords(
     sourceResults.flatMap((result) => result.records),
-    fetcher,
-    options.pageFallbackLimit ?? 0,
     authorOverrides,
   );
   let items = mergeItems(mapped);
@@ -398,13 +341,7 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
         newRecords.push(...addition.records);
         return combineSourceFetch(result, addition);
       });
-      const newlyMapped = await mapInBatches(
-        newRecords,
-        fetcher,
-        options.pageFallbackLimit ?? 0,
-        authorOverrides,
-      );
-      mapped = [...mapped, ...newlyMapped];
+      mapped = [...mapped, ...mapRecords(newRecords, authorOverrides)];
       items = mergeItems(mapped);
     }
   }
