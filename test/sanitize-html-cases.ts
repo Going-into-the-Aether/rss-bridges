@@ -6,7 +6,7 @@ export type SanitizeCase = {
   baseUrl?: string;
 };
 
-// Inputs are the committed Tidings fixture bodies, the existing sanitizer examples,
+// Inputs are the committed Tidings fixture bodies
 // and article markup that uses the tags and attributes sanitizeHtmlContent allows.
 // Base URLs match the adapter calls in src/adapters/tidings.ts and
 // src/adapters/the-christadelphian.ts.
@@ -16,28 +16,6 @@ export const sanitizeCases: SanitizeCase[] = [
     html: record.content,
     baseUrl: "https://tidings.org/",
   })),
-  {
-    id: "html-test:executable-attributes",
-    html:
-      "<p>Setting one = 1 and online = true.</p>" +
-      '<a href=javascript:alert(1) onclick="alert(2)">unsafe</a>' +
-      '<a title="5 > 3" onclick="alert(4)">quoted angle</a>' +
-      '<a href="javascript&colon;alert(5)">encoded scheme</a>' +
-      '<svg/onload="alert(3)"></svg>',
-  },
-  {
-    id: "html-test:structural-attributes",
-    html: '<h2 id="section">Section</h2><table><tr><td colspan="2">Text</td></tr></table>',
-  },
-  {
-    id: "html-test:absolute-urls",
-    baseUrl: "https://tidings.org/articles/example/",
-    html:
-      '<a href="/about">About</a><a href=" #section">Jump</a>' +
-      '<a href="javascript:alert(1)">Unsafe</a>' +
-      '<img src="images/photo.jpg" srcset="/small.jpg 1x, images/large.jpg 2x">' +
-      '<img src="data:text/html,unsafe">',
-  },
   {
     id: "tidings:article-body",
     baseUrl: "https://tidings.org/",

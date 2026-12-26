@@ -60,4 +60,17 @@ describe("HTML and XML text handling", () => {
       'srcset="https://tidings.org/small.jpg 1x, https://tidings.org/images/large.jpg 2x"',
     );
   });
+
+  it.each([
+    [
+      "https://cdn.example/w_300,h_200/a.jpg 300w, /b.jpg 600w",
+      "https://cdn.example/w_300,h_200/a.jpg 300w, https://tidings.org/b.jpg 600w",
+    ],
+    ["/a.jpg, /b.jpg 2x", "https://tidings.org/a.jpg, https://tidings.org/b.jpg 2x"],
+    ["/a.jpg 1x,/b.jpg 2x,", "https://tidings.org/a.jpg 1x, https://tidings.org/b.jpg 2x"],
+  ])("resolves each srcset candidate in %s", (srcset, expected) => {
+    expect(sanitizeHtmlContent(`<img srcset="${srcset}">`, "https://tidings.org/")).toBe(
+      `<img srcset="${expected}" />`,
+    );
+  });
 });

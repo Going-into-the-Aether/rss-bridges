@@ -10,7 +10,7 @@ The adapters serve Tidings.org and theChristadelphian.com with canonical URLs, d
 | --- | --- |
 | <https://feeds.atwood.fyi/build-info.json> | Uncached Worker source, build, release, and Cloudflare version identity |
 | <https://feeds.atwood.fyi/tidings> | Tidings.org RSS 2.0 feed |
-| <https://feeds.atwood.fyi/tidings/status> | Source, extraction, partial-feed, and author-fallback diagnostics |
+| <https://feeds.atwood.fyi/tidings/status> | Source, extraction, partial-feed, skipped-record, and author-fallback diagnostics |
 | <https://feeds.atwood.fyi/the-christadelphian> | Combined The Christadelphian and Faith Alive full-content RSS feed |
 | <https://feeds.atwood.fyi/the-christadelphian/status> | Live or relay source, snapshot timestamp, item-count, skipped-post, and author-fallback diagnostics |
 
@@ -99,12 +99,12 @@ Then try `/wp-json/wp/v2/posts`. A WordPress API is not a feed, and finding one 
 
 Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Feed(options)` function that returns a `FeedResult` from `src/types.ts`. Accept optional `fetcher` and `now` options so that tests need no network or clock.
 
-- Map each record to a `FeedItem`. Use `stripHtml`, `decodeHtmlEntities` and `sanitizeHtmlContent` from `src/html.ts`, and pass the source's origin to `sanitizeHtmlContent` so that relative links resolve.
+- Map each record to a `FeedItem`. Use `stripHtml` (which also decodes entities) and `sanitizeHtmlContent` from `src/html.ts`, and pass the source's origin to `sanitizeHtmlContent` so that relative links resolve.
 - Put the full sanitized body in `contentHtml`. `src/rss.ts` writes it to both `description` and `content:encoded`. The item's own `description` field is an excerpt and does not appear in the RSS.
-- Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone: both adapters append `Z` to a WordPress `date_gmt` value that has none.
+- Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone. For a WordPress source, use `normalizeCanonicalUrl` and `publishedGmt` from `src/wordpress.ts`.
 - Use only a byline that the source displays. Otherwise use a publication-level name and set `usedFallbackAuthor`. Never use a CMS account name.
 - Sort items newest first, and apply the rolling limit in `rolling` mode.
-- Skip a malformed record instead of failing the feed, as both adapters do. Report what you skip, as The Christadelphian adapter does in `diagnostic.sources.posts.skippedRecords`. If no record is usable, throw an error.
+- Skip a malformed record instead of failing the feed, as both adapters do. `mapRecords` in `src/wordpress.ts` does this for a WordPress source. Report what you skip in `diagnostic.sources.<name>.skippedRecords`. If no record is usable, throw an error.
 - Report each upstream in `diagnostic.sources`. If some data is missing, return what you have with `ok: false` and `partial: true`. If every upstream fails and there are no records, throw an error. The Worker turns it into a 502.
 
 ### 3. Add the routes
@@ -112,21 +112,11 @@ Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Fe
 In `src/index.ts`:
 
 1. Import the build function. Add the source's settings to `Env`, and write a `<source>Options(env)` function with safe defaults. Set the production values under `vars` in `wrangler.jsonc`.
-2. Add a function that builds the feed and calls `renderRss` with its title, home URL, `feedUrl`, description and language. Keep the same response headers and the partial or complete cache lifetime.
-3. Add a `/<source>/status` block that calls `generateStatusResponse` with its own canonical path.
-4. Accept `/<source>` and `/<source>/feed`, and add them to the 404 check.
-5. Replace the two `isTidings ? ... : ...` expressions, which choose the cache key and the feed. They assume only two feeds, so a third would get The Christadelphian's cached response and content.
+2. Add an entry to `FEEDS` with the path, the channel metadata and the build function. The Worker then serves `/<source>`, `/<source>/feed` and `/<source>/status`, each with the right cache key and headers.
 
 ### 4. Test it
 
-Add `test/<source>.test.ts` with a stub `fetcher`. Cover field mapping, bylines and the fallback author, pagination, a partial failure and a total failure. In `test/handler.test.ts`, cover the option defaults, the feed route, its cache key, and the status route with `GET` and `HEAD`. Then run:
-
-```bash
-npm test
-npm run type-check
-npm run lint
-npm run format:check
-```
+Add `test/<source>.test.ts` with a stub `fetcher`. Cover field mapping, bylines and the fallback author, pagination, a partial failure and a total failure. In `test/handler.test.ts`, cover the option defaults, the feed route, its cache key, and the status route with `GET` and `HEAD`. Then run the checks in [Deployment](#deployment).
 
 ### 5. Update the docs
 
@@ -145,7 +135,7 @@ npm run deploy
 ```
 
 Wrangler owns the `feeds.atwood.fyi` custom domain. No application secrets are required.
-The committed author index is used by default; synchronous page-level author fallback requests are disabled in production.
+The Worker takes reviewed bylines from the committed author index. It never requests an article page.
 
 Before deploying, run:
 
@@ -186,6 +176,7 @@ or cache access. It returns `Cache-Control: no-store` and these fields:
   Git ignore rules include local `.git/info/exclude` and global user excludes,
   so untracked scope can vary by machine. Ignored inputs are not certified.
   Ignored files and installed dependencies are outside this Git source check.
+  Filter-transformed checkouts and unsupported tracked types report dirty.
   This is a source observation, not an atomic snapshot of a concurrently edited
   workspace; release builds require an unchanged checkout and fresh dependencies.
 - `built_at`: UTC generation time, not deployment time.
@@ -208,7 +199,6 @@ version ID together to avoid claiming identical artifacts from a shared SHA.
 ### Release gate
 
 Keep the release behavior and its `CHANGELOG.md` entry in the same PR.
-Relates to Going-into-the-Aether/UAH#2644.
 
 After the reviewed changes are committed, prepare from a clean checkout of
 the exact candidate source. An untagged candidate reports a null release version.
@@ -272,15 +262,11 @@ npm run snapshot:christadelphian -- --output=<temporary-path>
 
 The publisher script validates the minimum catalog size and unique IDs. It fetches the public `data` branch without credentials and within the configured timeout. It updates only that orphan branch and signs its commit.
 
-The script uses a caller-supplied commit wrapper to create and verify signed snapshot commits. It uses the caller-supplied supervised Git wrapper only when changed content requires a push. Replace `__REPO_ROOT__`, `__LOG_DIR__`, `__GIT_WRAPPER__`, and `__COMMIT_WRAPPER__` in the LaunchAgent template during installation. Both wrappers must be executable. Install dependencies once with `npm ci`. This repository stores no secret or operator-specific path.
+The script uses a caller-supplied commit wrapper to create and verify signed snapshot commits. It uses the caller-supplied supervised Git wrapper only for the push. Every run commits and pushes, even when no post changed, because the new `fetchedAt` time shows the Worker that the publisher still runs. Replace `__REPO_ROOT__`, `__LOG_DIR__`, `__GIT_WRAPPER__`, and `__COMMIT_WRAPPER__` in the LaunchAgent template during installation. Both wrappers must be executable. Install dependencies once with `npm ci`. This repository stores no secret or operator-specific path.
 
 ## Security
 
 See [SECURITY.md](SECURITY.md) for reporting vulnerabilities. Never commit API tokens, `.dev.vars`, `.env` files, or generated local-agent context.
-
-Tracked bytes and modes are compared to stored Git blobs independently of stat
-caches, and fsmonitor hooks are disabled. Filter-transformed checkouts and
-unsupported tracked types cannot earn clean byte evidence.
 
 ## License
 

@@ -29,16 +29,14 @@ function absoluteContentUrl(value: string, baseUrl: string): string {
   }
 }
 
+// As in the HTML standard, a URL ends at white space or a trailing comma, so it can contain commas.
+const SRCSET_CANDIDATE = /[\s,]*(\S*[^\s,])(?:\s+([^,]+))?/g;
+
 function absoluteSrcset(value: string, baseUrl: string): string {
-  return value
-    .split(",")
-    .map((candidate) => {
-      const parts = candidate.trim().split(/\s+/);
-      if (!parts[0]) return "";
-      parts[0] = absoluteContentUrl(parts[0], baseUrl);
-      return parts.join(" ");
-    })
-    .filter(Boolean)
+  return [...value.matchAll(SRCSET_CANDIDATE)]
+    .map(([, url, descriptor]) =>
+      `${absoluteContentUrl(url, baseUrl)} ${descriptor?.trim() ?? ""}`.trim(),
+    )
     .join(", ");
 }
 

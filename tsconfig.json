@@ -9,7 +9,7 @@
     "skipLibCheck": true,
     "strict": true,
     "target": "ES2023",
-    "types": ["@cloudflare/workers-types", "node", "vitest/globals"]
+    "types": ["@cloudflare/workers-types", "node"]
   },
   "include": ["scripts", "src", "test", "vitest.config.ts"]
 }

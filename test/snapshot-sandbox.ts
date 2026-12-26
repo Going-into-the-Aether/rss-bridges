@@ -13,7 +13,6 @@ import { join } from "node:path";
 
 export interface SnapshotSandbox {
   root: string;
-  repo: string;
   tmp: string;
   run(pushFails: boolean): ReturnType<typeof spawnSync>;
   git(...args: string[]): string;
@@ -91,7 +90,6 @@ export function createSnapshotSandbox(): SnapshotSandbox {
 
   return {
     root,
-    repo,
     tmp,
     git: (...args) => sh(repo, "git", args),
     run: (pushFails) =>

@@ -7,7 +7,6 @@
     "node": "^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "build:info": "node scripts/generate-build-info.ts",
     "release:prepare": "node scripts/generate-build-info.ts --strict",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
@@ -17,7 +16,7 @@
     "import:christadelphian-reader": "tsx scripts/import-christadelphian-reader.ts",
     "lint": "eslint .",
     "snapshot:christadelphian": "tsx scripts/snapshot-christadelphian.ts",
-    "sync:tidings-authors": "tsx scripts/sync-tidings-authors.ts",
+    "sync:tidings-authors": "tsx scripts/sync-tidings-authors.ts && prettier --write src/data/tidings-author-overrides.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "type-check": "tsc --noEmit"

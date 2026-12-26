@@ -9,7 +9,6 @@ describe("sanitized feed HTML golden output", () => {
       sanitizeCases.map((item) => [item.id, sanitizeHtmlContent(item.html, item.baseUrl)]),
     );
 
-    expect(Object.keys(actual)).toEqual(Object.keys(golden));
     expect(actual).toEqual(golden);
   });
 });

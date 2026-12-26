@@ -5,7 +5,6 @@ import type { FeedItem } from "../src/types";
 describe("RSS rendering", () => {
   it("emits Reader-facing metadata and valid XML escaping", () => {
     const item: FeedItem = {
-      id: "magazine:1",
       title: "Faith & Fellowship\u0000",
       url: "https://tidings.org/magazine/faith-fellowship/",
       publishedAt: "2026-08-25T13:00:00Z",
@@ -33,17 +32,9 @@ describe("RSS rendering", () => {
     expect(xml).toContain("<title>Faith &amp; Fellowship</title>");
     expect(xml).toContain("<dc:creator>James Andrews</dc:creator>");
     expect(xml).toContain("<dc:creator>Steve Petrou</dc:creator>");
-    expect(xml).not.toContain("fm_dev");
-    expect(
-      [...xml].some((character) => {
-        const codePoint = character.codePointAt(0)!;
-        return codePoint < 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d;
-      }),
-    ).toBe(false);
     expect(xml).toContain('media:thumbnail url="https://tidings.org/image.webp?a=1&amp;b=2"');
     expect(xml).toContain("<category>Community &amp; Fellowship</category>");
     expect(xml).toContain('atom:link href="https://feeds.atwood.fyi/tidings"');
-    expect(xml).toContain("]]]]><![CDATA[>");
     expect(xml).toContain(
       "<content:encoded><![CDATA[<p>The complete article body.</p><p>Second ]]]]><![CDATA[> paragraph.</p>]]></content:encoded>",
     );

@@ -1,8 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildTidingsFeed, extractAuthors, normalizeCanonicalUrl } from "../src/adapters/tidings";
+import { buildTidingsFeed, extractAuthors } from "../src/adapters/tidings";
 import existingOverrides from "../src/data/tidings-author-overrides.json";
+import { normalizeCanonicalUrl } from "../src/wordpress";
 
 const OUTPUT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -23,9 +24,11 @@ async function main(): Promise<void> {
     mode: "bootstrap",
     bootstrapAfter: "2025-01-01T00:00:00Z",
     rollingLimit: 200,
-    pageFallbackLimit: 0,
-    authorOverrides: existingOverrides,
   });
+  // Unresolved bylines also make the feed partial, so check the sources, not the whole feed.
+  for (const [name, source] of Object.entries(result.diagnostic.sources)) {
+    if (!source.ok) throw new Error(`Tidings source ${name} failed: ${source.error}`);
+  }
   const unresolved = result.items.filter((item) => item.usedFallbackAuthor);
   const overrides: Record<string, string[]> = { ...existingOverrides };
 

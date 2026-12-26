@@ -18,11 +18,14 @@ const feed = await buildTidingsFeed({
   mode: "bootstrap",
   bootstrapAfter: "2025-01-01T00:00:00Z",
   rollingLimit: 200,
-  pageFallbackLimit: 0,
 });
 assertCompleteFeed(feed);
 
 console.log(`Eligible Tidings articles: ${feed.items.length}`);
+const skippedRecords = Object.values(feed.diagnostic.sources).flatMap(
+  (source) => source.skippedRecords ?? [],
+);
+console.log(`Skipped records: ${JSON.stringify(skippedRecords)}`);
 if (!apply) {
   console.log("Dry run only. Re-run with --apply to write idempotently to Reader.");
 }

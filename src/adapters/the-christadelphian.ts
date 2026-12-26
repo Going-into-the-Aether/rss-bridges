@@ -1,5 +1,13 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
-import type { FeedItem, FeedResult, SkippedRecord, SourceDiagnostic } from "../types";
+import type { FeedItem, FeedResult, SourceDiagnostic } from "../types";
+import {
+  exclusiveAfter,
+  mapRecords,
+  normalizeCanonicalUrl,
+  publishedGmt,
+  wordpressGmt,
+  type RenderedField,
+} from "../wordpress";
 
 const BASE_URL = "https://thechristadelphian.com";
 const POSTS_ENDPOINT = `${BASE_URL}/wp-json/wp/v2/posts`;
@@ -17,10 +25,6 @@ const CATEGORY_LABELS: Record<number, string> = {
   1300: "The Christadelphian",
   1301: "Faith Alive",
 };
-
-interface RenderedField {
-  rendered?: string | null;
-}
 
 interface FeaturedMedia {
   id?: number;
@@ -46,7 +50,6 @@ export interface ChristadelphianOptions {
   mode: "bootstrap" | "rolling";
   bootstrapAfter: string;
   rollingLimit: number;
-  maxPages?: number;
   fetcher?: typeof fetch;
   now?: () => Date;
 }
@@ -119,20 +122,6 @@ export function extractChristadelphianAuthors(html: string): string[] {
   return [...unique.values()];
 }
 
-function normalizeCanonicalUrl(value: string): string {
-  const url = new URL(value);
-  url.hash = "";
-  for (const key of [...url.searchParams.keys()]) {
-    if (/^(?:utm_|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key);
-  }
-  url.pathname = url.pathname === "/" ? "/" : `${url.pathname.replace(/\/+$/, "")}/`;
-  return url.toString();
-}
-
-function wordpressGmt(value: string): string {
-  return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
-}
-
 function generatedExcerpt(contentHtml: string): string {
   const paragraphs = [...contentHtml.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
     .map((match) => stripHtml(match[1]))
@@ -174,10 +163,9 @@ function mapPost(record: ChristadelphianPost): FeedItem {
   const categories = categoryLabels(record);
   const excerpt = stripHtml(record.excerpt?.rendered ?? "") || generatedExcerpt(contentHtml);
   return {
-    id: `the-christadelphian:${record.id}`,
-    title: decodeHtmlEntities(stripHtml(record.title.rendered ?? "Untitled")),
+    title: stripHtml(record.title.rendered ?? "Untitled"),
     url: normalizeCanonicalUrl(record.link),
-    publishedAt: wordpressGmt(record.date_gmt),
+    publishedAt: publishedGmt(record.date_gmt),
     modifiedAt: wordpressGmt(record.modified_gmt ?? record.date_gmt),
     authors: explicitAuthors.length > 0 ? explicitAuthors : [FALLBACK_AUTHOR],
     description: excerpt,
@@ -189,32 +177,6 @@ function mapPost(record: ChristadelphianPost): FeedItem {
   };
 }
 
-function mapPosts(records: ChristadelphianPost[]): {
-  items: FeedItem[];
-  skippedRecords: SkippedRecord[];
-} {
-  const items: FeedItem[] = [];
-  const skippedRecords: SkippedRecord[] = [];
-  for (const record of records) {
-    try {
-      items.push(mapPost(record));
-    } catch (error) {
-      skippedRecords.push({
-        id: record.id,
-        url: record.link,
-        reason: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-  return { items, skippedRecords };
-}
-
-function exclusiveAfter(inclusiveStart: string): string {
-  const start = new Date(inclusiveStart);
-  if (Number.isNaN(start.getTime())) throw new Error(`Invalid bootstrap start: ${inclusiveStart}`);
-  return new Date(start.getTime() - 1).toISOString();
-}
-
 async function fetchPosts(options: ChristadelphianOptions): Promise<SourceFetch> {
   const fetcher = options.fetcher ?? fetch;
   const records: ChristadelphianPost[] = [];
@@ -223,7 +185,7 @@ async function fetchPosts(options: ChristadelphianOptions): Promise<SourceFetch>
   let activeEndpoint = 0;
   let diagnosticEndpoint = POSTS_ENDPOINT;
   const pageCap = Math.min(
-    options.maxPages ?? 50,
+    50,
     options.mode === "rolling"
       ? Math.ceil(options.rollingLimit / 100) + 1
       : Number.POSITIVE_INFINITY,
@@ -345,7 +307,7 @@ export async function buildChristadelphianFeed(
   if (!source.diagnostic.ok && source.records.length === 0) {
     throw new Error(`The Christadelphian source failed: ${source.diagnostic.error}`);
   }
-  const mapped = mapPosts(source.records);
+  const mapped = mapRecords(source.records, mapPost);
   if (mapped.items.length === 0 && mapped.skippedRecords.length > 0) {
     throw new Error(
       `The Christadelphian source returned no usable posts: ${mapped.skippedRecords[0].reason}`,

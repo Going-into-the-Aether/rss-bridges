@@ -19,18 +19,7 @@ function git(root: string, args: string[]): string {
   try {
     const output = execFileSync(
       "git",
-      [
-        "--no-optional-locks",
-        "-c",
-        "core.fileMode=true",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "core.trustctime=true",
-        "-c",
-        "core.checkstat=default",
-        ...args,
-      ],
+      ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
       {
         cwd: root,
         encoding: "utf8",

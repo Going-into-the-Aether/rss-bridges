@@ -4,6 +4,7 @@ import {
   extractChristadelphianAuthors,
   type ChristadelphianPost,
 } from "../src/adapters/the-christadelphian";
+import { jsonPage } from "./json-page";
 
 function post(overrides: Partial<ChristadelphianPost> = {}): ChristadelphianPost {
   return {
@@ -29,17 +30,6 @@ function post(overrides: Partial<ChristadelphianPost> = {}): ChristadelphianPost
     },
     ...overrides,
   };
-}
-
-function jsonPage(records: ChristadelphianPost[], totalPages = 1): Response {
-  return new Response(JSON.stringify(records), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/json",
-      "X-WP-Total": String(records.length),
-      "X-WP-TotalPages": String(totalPages),
-    },
-  });
 }
 
 describe("theChristadelphian.com adapter", () => {
@@ -144,7 +134,7 @@ describe("theChristadelphian.com adapter", () => {
       fetcher: (async () => jsonPage([emptyPost, post()])) as typeof fetch,
     });
 
-    expect(result.items.map((item) => item.id)).toEqual(["the-christadelphian:117869"]);
+    expect(result.items.map((item) => item.url)).toEqual([post().link]);
     expect(result.diagnostic).toMatchObject({ ok: true, partial: false, mergedItems: 1 });
     expect(result.diagnostic.sources.posts).toMatchObject({
       recordsFetched: 2,
@@ -156,6 +146,23 @@ describe("theChristadelphian.com adapter", () => {
         },
       ],
     });
+  });
+
+  it("skips a post with no date, and decodes a title only once", async () => {
+    const result = await buildChristadelphianFeed({
+      mode: "rolling",
+      bootstrapAfter: "2024-01-01T00:00:00Z",
+      rollingLimit: 200,
+      fetcher: (async () =>
+        jsonPage([
+          post({ title: { rendered: "Why we write &amp;lt;b&amp;gt;" } }),
+          post({ id: 2, date_gmt: null as unknown as string }),
+        ])) as typeof fetch,
+    });
+    expect(result.items.map((item) => item.title)).toEqual(["Why we write &lt;b&gt;"]);
+    expect(result.diagnostic.sources.posts.skippedRecords).toMatchObject([
+      { id: 2, reason: "Invalid date_gmt: null" },
+    ]);
   });
 
   it("fails instead of publishing an empty feed when every post is unusable", async () => {

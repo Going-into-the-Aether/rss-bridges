@@ -152,4 +152,37 @@ describe("run-with-timeout", () => {
       await rm(directory, { recursive: true, force: true });
     }
   }, 7000);
+
+  it.each([
+    ["SIGTERM", 143],
+    ["SIGINT", 130],
+    ["SIGHUP", 129],
+  ] as const)(
+    "stops the command's process group when the runner receives %s",
+    async (signal, code) => {
+      const directory = await mkdtemp(join(tmpdir(), "rss-bridges-signal-test."));
+      const pidFile = join(directory, "child.pid");
+      let processGroupId;
+
+      try {
+        // Ignore every signal, so that only the group SIGKILL can end the command.
+        const command = 'trap "" TERM INT HUP; echo $$ > "$1"; while :; do sleep 1; done';
+        const child = spawn(
+          process.execPath,
+          [runner, "--timeout-seconds", "60", "--", "/bin/sh", "-c", command, "sh", pidFile],
+          { stdio: "ignore" },
+        );
+        const closed = new Promise((resolveClose) => child.once("close", resolveClose));
+        processGroupId = await readPidWhenReady(pidFile);
+        child.kill(signal);
+
+        expect(await closed).toBe(code);
+        await expectProcessGone(processGroupId);
+      } finally {
+        if (processGroupId) killProcessGroup(processGroupId);
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+    7000,
+  );
 });

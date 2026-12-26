@@ -20,10 +20,6 @@ if [[ ! -x "$repo_root/node_modules/.bin/tsx" ]]; then
   print -u2 "Dependencies are not installed. Run npm ci in $repo_root"
   exit 1
 fi
-if [[ ! -f "$timeout_runner" ]]; then
-  print -u2 "Missing timeout runner: $timeout_runner"
-  exit 1
-fi
 
 supervised_git() {
   local operation=$1
@@ -117,20 +113,13 @@ bounded_git \
   "+refs/heads/data:refs/remotes/origin/data" || exit $?
 git worktree prune
 remove_stale_snapshot_worktrees || exit $?
-if git show-ref --verify --quiet refs/heads/data; then
-  git branch --force data refs/remotes/origin/data
-else
-  git branch data refs/remotes/origin/data
-fi
+git branch --force data refs/remotes/origin/data
 git worktree add "$data_worktree" data
 install -m 0644 "$snapshot_path" "$data_worktree/the-christadelphian-posts.json"
 
 git -C "$data_worktree" add the-christadelphian-posts.json
-if git -C "$data_worktree" diff --cached --quiet; then
-  print "Snapshot content is unchanged."
-  exit 0
-fi
-
+# Every run has a new fetchedAt, so every run commits and pushes. The Worker
+# reports a snapshot as stale when that time is a day old or older.
 "$commit_wrapper" -C "$data_worktree" commit -m "data: refresh Christadelphian snapshot"
 supervised_git "push origin data" -C "$data_worktree" push origin data || exit $?
 print "Published refreshed Christadelphian snapshot."

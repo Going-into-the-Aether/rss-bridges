@@ -1,14 +1,18 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
-import type { FeedItem, FeedResult, SourceDiagnostic } from "../types";
+import type { FeedItem, FeedResult, SkippedRecord, SourceDiagnostic } from "../types";
+import {
+  exclusiveAfter,
+  mapRecords,
+  normalizeCanonicalUrl,
+  publishedGmt,
+  wordpressGmt,
+  type RenderedField,
+} from "../wordpress";
 import tidingsAuthorOverrides from "../data/tidings-author-overrides.json";
 
 const BASE_URL = "https://tidings.org";
 const FALLBACK_AUTHOR = "The Christadelphian Tidings";
 const SOURCE_TYPES = ["magazine", "articles"] as const;
-
-interface RenderedField {
-  rendered?: string | null;
-}
 
 export interface WordPressRecord {
   id: number;
@@ -25,7 +29,6 @@ export interface TidingsOptions {
   mode: "bootstrap" | "rolling";
   bootstrapAfter: string;
   rollingLimit: number;
-  pageFallbackLimit?: number;
   authorFallbackThreshold?: number;
   maxSourcePages?: number;
   // An empty array records a reviewed absence of a byline, exempt from author health failures.
@@ -56,11 +59,15 @@ function plausibleAuthor(value: string): boolean {
   );
 }
 
+// A comma before a name suffix is part of the name. "Sr. Jane Doe" is a title, so the
+// suffix must also end the name.
+const NAME_SEPARATOR = /\s*,(?!\s*(?:Jr|Sr|II|III|IV)\.?\s*(?:$|,|&|and\b))\s*/i;
+
 function splitAuthorLine(value: string): string[] {
   const normalized = value.replace(/^\s*by\s+/i, "").replace(/^[,\s]+|[,\s]+$/g, "");
   const semicolonParts = normalized.split(/\s*;\s*/);
   return semicolonParts.flatMap((part) => {
-    const commaParts = part.split(/\s*,\s*/).filter(Boolean);
+    const commaParts = part.split(NAME_SEPARATOR).filter(Boolean);
     if (commaParts.length > 1) {
       const names = commaParts.flatMap((name) => splitAuthorLine(name));
       if (names.length >= commaParts.length) return names;
@@ -108,12 +115,6 @@ export function extractAuthors(html: string): string[] {
   return unique(authors);
 }
 
-function exclusiveAfter(inclusiveStart: string): string {
-  const start = new Date(inclusiveStart);
-  if (Number.isNaN(start.getTime())) throw new Error(`Invalid bootstrap start: ${inclusiveStart}`);
-  return new Date(start.getTime() - 1).toISOString();
-}
-
 export function extractImageUrl(html: string): string | undefined {
   const match = html.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i);
   if (!match) return undefined;
@@ -123,21 +124,6 @@ export function extractImageUrl(html: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function wordpressGmt(value: string): string {
-  return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
-}
-
-export function normalizeCanonicalUrl(value: string): string {
-  const url = new URL(value);
-  url.hash = "";
-  url.hostname = url.hostname.toLowerCase();
-  for (const key of [...url.searchParams.keys()]) {
-    if (/^(?:utm_|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key);
-  }
-  url.pathname = url.pathname === "/" ? "/" : `${url.pathname.replace(/\/+$/, "")}/`;
-  return url.toString();
 }
 
 // Tidings moves an item from /magazine/ to /articles/ after its issue closes.
@@ -161,38 +147,17 @@ function descriptionFrom(record: WordPressRecord): string {
   return `${firstParagraph.slice(0, 417).trimEnd()}…`;
 }
 
-async function fallbackAuthorsFromPage(url: string, fetcher: typeof fetch): Promise<string[]> {
-  try {
-    const response = await fetcher(url, {
-      headers: { "User-Agent": "rss-bridges/0.1 (+https://feeds.atwood.fyi/tidings)" },
-    });
-    if (!response.ok) return [];
-    return extractAuthors(await response.text());
-  } catch {
-    return [];
-  }
-}
-
-async function mapRecord(
-  record: WordPressRecord,
-  fetcher: typeof fetch,
-  allowPageFallback: boolean,
-  authorOverrides: Record<string, string[]>,
-): Promise<FeedItem> {
+function mapRecord(record: WordPressRecord, authorOverrides: Record<string, string[]>): FeedItem {
   const content = record.content?.rendered ?? "";
   const canonicalUrl = normalizeCanonicalUrl(record.link);
   const override = reviewedAuthors(authorOverrides, canonicalUrl);
-  let authors = override?.length ? override : extractAuthors(content);
-  if (authors.length === 0 && allowPageFallback) {
-    authors = await fallbackAuthorsFromPage(record.link, fetcher);
-  }
+  const authors = override?.length ? override : extractAuthors(content);
   const usedFallbackAuthor = authors.length === 0;
 
   return {
-    id: `${record.type}:${record.id}`,
-    title: decodeHtmlEntities(stripHtml(record.title.rendered ?? "Untitled")),
+    title: stripHtml(record.title.rendered ?? "Untitled"),
     url: canonicalUrl,
-    publishedAt: wordpressGmt(record.date_gmt),
+    publishedAt: publishedGmt(record.date_gmt),
     modifiedAt: wordpressGmt(record.modified_gmt ?? record.date_gmt),
     authors: usedFallbackAuthor ? [FALLBACK_AUTHOR] : authors,
     description: descriptionFrom(record),
@@ -202,52 +167,6 @@ async function mapRecord(
     sourceType: record.type,
     usedFallbackAuthor,
   };
-}
-
-async function mapInBatches(
-  records: WordPressRecord[],
-  fetcher: typeof fetch,
-  pageFallbackLimit: number,
-  authorOverrides: Record<string, string[]>,
-  batchSize = 10,
-): Promise<FeedItem[]> {
-  const items: FeedItem[] = [];
-  const pageFallbackIds =
-    pageFallbackLimit <= 0
-      ? new Set<string>()
-      : new Set(
-          records
-            .filter((record) => {
-              try {
-                return (
-                  extractAuthors(record.content?.rendered ?? "").length === 0 &&
-                  !reviewedAuthors(authorOverrides, normalizeCanonicalUrl(record.link))
-                );
-              } catch {
-                return false;
-              }
-            })
-            .slice(0, pageFallbackLimit)
-            .map((record) => `${record.type}:${record.id}`),
-        );
-  for (let index = 0; index < records.length; index += batchSize) {
-    const mapped = await Promise.all(
-      records.slice(index, index + batchSize).map(async (record) => {
-        try {
-          return await mapRecord(
-            record,
-            fetcher,
-            pageFallbackIds.has(`${record.type}:${record.id}`),
-            authorOverrides,
-          );
-        } catch {
-          return null;
-        }
-      }),
-    );
-    items.push(...mapped.filter((item): item is FeedItem => item !== null));
-  }
-  return items;
 }
 
 async function fetchSource(
@@ -367,7 +286,6 @@ export function mergeItems(items: FeedItem[]): FeedItem[] {
 }
 
 export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedResult> {
-  const fetcher = options.fetcher ?? fetch;
   const authorOverrides: Record<string, string[]> =
     options.authorOverrides ?? tidingsAuthorOverrides;
   let sourceResults = await Promise.all(SOURCE_TYPES.map((source) => fetchSource(source, options)));
@@ -379,12 +297,14 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
     throw new Error(`All Tidings sources failed: ${details}`);
   }
 
-  let mapped = await mapInBatches(
-    sourceResults.flatMap((result) => result.records),
-    fetcher,
-    options.pageFallbackLimit ?? 0,
-    authorOverrides,
-  );
+  const mapped: FeedItem[] = [];
+  const skippedRecords = SOURCE_TYPES.map((): SkippedRecord[] => []);
+  const addRecords = (records: WordPressRecord[], sourceIndex: number) => {
+    const result = mapRecords(records, (record) => mapRecord(record, authorOverrides));
+    mapped.push(...result.items);
+    skippedRecords[sourceIndex].push(...result.skippedRecords);
+  };
+  sourceResults.forEach((result, index) => addRecords(result.records, index));
   let items = mergeItems(mapped);
   if (options.mode === "rolling") {
     const maxSourcePages = options.maxSourcePages ?? 50;
@@ -410,22 +330,18 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
             : null,
         ),
       );
-      const newRecords: WordPressRecord[] = [];
       sourceResults = sourceResults.map((result, index) => {
         const addition = additions[index];
         if (!addition) return result;
-        newRecords.push(...addition.records);
+        addRecords(addition.records, index);
         return combineSourceFetch(result, addition);
       });
-      const newlyMapped = await mapInBatches(
-        newRecords,
-        fetcher,
-        options.pageFallbackLimit ?? 0,
-        authorOverrides,
-      );
-      mapped = [...mapped, ...newlyMapped];
       items = mergeItems(mapped);
     }
+  }
+  const firstSkipped = skippedRecords.flat()[0];
+  if (items.length === 0 && firstSkipped) {
+    throw new Error(`The Tidings sources returned no usable records: ${firstSkipped.reason}`);
   }
   if (options.mode === "rolling") items = items.slice(0, options.rollingLimit);
   const underfilled = options.mode === "rolling" && items.length < options.rollingLimit;
@@ -446,7 +362,10 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
   const generatedAt = (options.now ?? (() => new Date()))().toISOString();
   const completeSources = sourceResults.filter((result) => result.diagnostic.ok).length;
   const sources = Object.fromEntries(
-    SOURCE_TYPES.map((source, index) => [source, sourceResults[index].diagnostic]),
+    SOURCE_TYPES.map((source, index) => [
+      source,
+      { ...sourceResults[index].diagnostic, skippedRecords: skippedRecords[index] },
+    ]),
   );
 
   return {
