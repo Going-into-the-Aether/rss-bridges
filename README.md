@@ -116,14 +116,7 @@ In `src/index.ts`:
 
 ### 4. Test it
 
-Add `test/<source>.test.ts` with a stub `fetcher`. Cover field mapping, bylines and the fallback author, pagination, a partial failure and a total failure. In `test/handler.test.ts`, cover the option defaults, the feed route, its cache key, and the status route with `GET` and `HEAD`. Then run:
-
-```bash
-npm test
-npm run type-check
-npm run lint
-npm run format:check
-```
+Add `test/<source>.test.ts` with a stub `fetcher`. Cover field mapping, bylines and the fallback author, pagination, a partial failure and a total failure. In `test/handler.test.ts`, cover the option defaults, the feed route, its cache key, and the status route with `GET` and `HEAD`. Then run the checks in [Deployment](#deployment).
 
 ### 5. Update the docs
 
@@ -183,6 +176,7 @@ or cache access. It returns `Cache-Control: no-store` and these fields:
   Git ignore rules include local `.git/info/exclude` and global user excludes,
   so untracked scope can vary by machine. Ignored inputs are not certified.
   Ignored files and installed dependencies are outside this Git source check.
+  Filter-transformed checkouts and unsupported tracked types report dirty.
   This is a source observation, not an atomic snapshot of a concurrently edited
   workspace; release builds require an unchanged checkout and fresh dependencies.
 - `built_at`: UTC generation time, not deployment time.
@@ -205,7 +199,6 @@ version ID together to avoid claiming identical artifacts from a shared SHA.
 ### Release gate
 
 Keep the release behavior and its `CHANGELOG.md` entry in the same PR.
-Relates to Going-into-the-Aether/UAH#2644.
 
 After the reviewed changes are committed, prepare from a clean checkout of
 the exact candidate source. An untagged candidate reports a null release version.
@@ -274,10 +267,6 @@ The script uses a caller-supplied commit wrapper to create and verify signed sna
 ## Security
 
 See [SECURITY.md](SECURITY.md) for reporting vulnerabilities. Never commit API tokens, `.dev.vars`, `.env` files, or generated local-agent context.
-
-Tracked bytes and modes are compared to stored Git blobs independently of stat
-caches, and fsmonitor hooks are disabled. Filter-transformed checkouts and
-unsupported tracked types cannot earn clean byte evidence.
 
 ## License
 

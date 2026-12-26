@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### 2026-12-25
+
+- Made the Tidings status list each record it cannot map in `sources.<name>.skippedRecords`, as The Christadelphian status does. Before, the record vanished and the status looked healthy. If no Tidings record is usable, the feed now returns a `502` instead of an empty feed. The Tidings importer prints the skipped records.
+- Made both adapters skip a record with a missing or invalid date. Before, the item had `Invalid Date` as its `pubDate`.
+- Stopped decoding titles twice, so a title that shows a literal `&lt;` keeps it.
+- Kept a name suffix such as `Jr.` with its name. Before, it became a second author.
+- Kept commas inside `srcset` image URLs. Before, such a URL was split in two.
+- Made `npm run sync:tidings-authors` stop when a Tidings source fails, and format the file it writes.
+- Made `run-with-timeout.mjs` stop its command when the runner itself gets `SIGTERM`, `SIGINT` or `SIGHUP`. Before, the command kept running with no time limit.
+- Removed the snapshot publisher's "unchanged" exit, which could never run, and corrected the README: every run commits and pushes.
+- Removed the `TIDINGS_PAGE_FALLBACK_LIMIT` setting and the page lookup behind it, which was always off, and the unused `build:info` script. Merged copied code in the Worker, the adapters and the tests. The feeds do not change.
+
 ### 2026-12-24
 
 - Made The Christadelphian status report `ok: false` and `partial: true` when its snapshot is a day old or older. The feed still serves the posts. Before, a stopped snapshot publisher looked healthy.
