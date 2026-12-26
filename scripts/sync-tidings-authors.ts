@@ -25,6 +25,10 @@ async function main(): Promise<void> {
     bootstrapAfter: "2025-01-01T00:00:00Z",
     rollingLimit: 200,
   });
+  // Unresolved bylines also make the feed partial, so check the sources, not the whole feed.
+  for (const [name, source] of Object.entries(result.diagnostic.sources)) {
+    if (!source.ok) throw new Error(`Tidings source ${name} failed: ${source.error}`);
+  }
   const unresolved = result.items.filter((item) => item.usedFallbackAuthor);
   const overrides: Record<string, string[]> = { ...existingOverrides };
 
