@@ -1,7 +1,7 @@
 import { buildTidingsFeed } from "./adapters/tidings";
 import { buildChristadelphianFeed } from "./adapters/the-christadelphian";
-import { renderRss } from "./rss";
-import type { FeedDiagnostic } from "./types";
+import { renderRss, type FeedMetadata } from "./rss";
+import type { FeedDiagnostic, FeedResult } from "./types";
 import { buildInfo } from "../generated/build-info";
 
 export interface Env {
@@ -26,14 +26,9 @@ interface ExecutionContextLike {
   waitUntil(promise: Promise<unknown>): void;
 }
 
-function integerSetting(value: string | undefined, fallback: number): number {
+function integerSetting(value: string | undefined, fallback: number, minimum = 1): number {
   const parsed = Number.parseInt(value ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function nonnegativeIntegerSetting(value: string | undefined, fallback: number): number {
-  const parsed = Number.parseInt(value ?? "", 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+  return Number.isFinite(parsed) && parsed >= minimum ? parsed : fallback;
 }
 
 export function tidingsOptions(env: Env) {
@@ -41,7 +36,7 @@ export function tidingsOptions(env: Env) {
     mode: env.TIDINGS_MODE === "bootstrap" ? ("bootstrap" as const) : ("rolling" as const),
     bootstrapAfter: env.TIDINGS_BOOTSTRAP_AFTER ?? "2025-01-01T00:00:00Z",
     rollingLimit: integerSetting(env.TIDINGS_ROLLING_LIMIT, 200),
-    authorFallbackThreshold: nonnegativeIntegerSetting(env.TIDINGS_AUTHOR_FALLBACK_THRESHOLD, 0),
+    authorFallbackThreshold: integerSetting(env.TIDINGS_AUTHOR_FALLBACK_THRESHOLD, 0, 0),
   };
 }
 
@@ -60,90 +55,100 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-async function generateStatusResponse(
-  request: Request,
+interface Feed {
+  path: string;
+  metadata: Omit<FeedMetadata, "feedUrl">;
+  build: (env: Env) => Promise<FeedResult>;
+}
+
+// Each feed serves <path>, <path>/feed and <path>/status.
+const FEEDS: Feed[] = [
+  {
+    path: "/tidings",
+    metadata: {
+      title: "Tidings.org - All New Articles",
+      homeUrl: "https://tidings.org/",
+      description: "New Tidings.org articles aggregated from current WordPress content types.",
+      language: "en-us",
+    },
+    build: (env) => buildTidingsFeed(tidingsOptions(env)),
+  },
+  {
+    path: "/the-christadelphian",
+    metadata: {
+      title: "The Christadelphian Office - Blog",
+      homeUrl: "https://thechristadelphian.com/category/blog/",
+      description:
+        "Full articles from The Christadelphian and Faith Alive blogs, linked to the original publisher.",
+      language: "en-gb",
+    },
+    build: (env) => buildChristadelphianFeed(christadelphianOptions(env)),
+  },
+];
+
+function cacheControl(env: Env, partial: boolean): string {
+  const ttl = partial
+    ? integerSetting(env.PARTIAL_CACHE_TTL, 300)
+    : integerSetting(env.COMPLETE_CACHE_TTL, 3600);
+  return `public, max-age=${ttl}`;
+}
+
+async function statusResponse(
+  cacheKey: Request,
   env: Env,
   ctx: ExecutionContextLike,
   cache: CacheLike,
-  canonicalPath: string,
-  buildDiagnostic: () => Promise<FeedDiagnostic>,
+  feed: Feed,
 ): Promise<Response> {
-  const cacheKey = new Request(new URL(canonicalPath, request.url).toString(), { method: "GET" });
   const cached = await cache.match(cacheKey);
   if (cached) {
     const payload = (await cached.json()) as FeedDiagnostic & { cacheStatus?: string };
     const response = jsonResponse({ ...payload, cacheStatus: "HIT" }, cached.status);
-    const cacheControl = cached.headers.get("Cache-Control");
-    if (cacheControl) response.headers.set("Cache-Control", cacheControl);
+    const cachedControl = cached.headers.get("Cache-Control");
+    if (cachedControl) response.headers.set("Cache-Control", cachedControl);
     response.headers.set("X-RSS-Bridge-Cache", "HIT");
     return response;
   }
 
-  const diagnostic = await buildDiagnostic();
-  const ttl = diagnostic.partial
-    ? integerSetting(env.PARTIAL_CACHE_TTL, 300)
-    : integerSetting(env.COMPLETE_CACHE_TTL, 3600);
+  const { diagnostic } = await feed.build(env);
   const response = jsonResponse({ ...diagnostic, cacheStatus: "MISS" });
-  response.headers.set("Cache-Control", `public, max-age=${ttl}`);
+  response.headers.set("Cache-Control", cacheControl(env, diagnostic.partial));
   response.headers.set("X-RSS-Bridge-Cache", "MISS");
   ctx.waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
 
-async function generateTidingsFeed(request: Request, env: Env): Promise<Response> {
-  const result = await buildTidingsFeed(tidingsOptions(env));
-  const ttl = result.diagnostic.partial
-    ? integerSetting(env.PARTIAL_CACHE_TTL, 300)
-    : integerSetting(env.COMPLETE_CACHE_TTL, 3600);
-  const feedUrl = new URL("/tidings", request.url).toString();
-  const xml = renderRss(
-    {
-      title: "Tidings.org - All New Articles",
-      homeUrl: "https://tidings.org/",
-      feedUrl,
-      description: "New Tidings.org articles aggregated from current WordPress content types.",
-      language: "en-us",
-    },
-    result.items,
-    new Date(result.diagnostic.generatedAt),
-  );
+async function feedResponse(
+  cacheKey: Request,
+  env: Env,
+  ctx: ExecutionContextLike,
+  cache: CacheLike,
+  feed: Feed,
+): Promise<Response> {
+  const cached = await cache.match(cacheKey);
+  if (cached) {
+    const response = new Response(cached.body, cached);
+    response.headers.set("X-RSS-Bridge-Cache", "HIT");
+    return response;
+  }
 
-  return new Response(xml, {
+  const { items, diagnostic } = await feed.build(env);
+  const xml = renderRss(
+    { ...feed.metadata, feedUrl: cacheKey.url },
+    items,
+    new Date(diagnostic.generatedAt),
+  );
+  const response = new Response(xml, {
     headers: {
-      "Cache-Control": `public, max-age=${ttl}`,
+      "Cache-Control": cacheControl(env, diagnostic.partial),
       "Content-Type": "application/rss+xml; charset=UTF-8",
-      "X-RSS-Bridge-Items": String(result.items.length),
-      "X-RSS-Bridge-Partial": String(result.diagnostic.partial),
+      "X-RSS-Bridge-Items": String(items.length),
+      "X-RSS-Bridge-Partial": String(diagnostic.partial),
+      "X-RSS-Bridge-Cache": "MISS",
     },
   });
-}
-
-async function generateChristadelphianRss(request: Request, env: Env): Promise<Response> {
-  const result = await buildChristadelphianFeed(christadelphianOptions(env));
-  const ttl = result.diagnostic.partial
-    ? integerSetting(env.PARTIAL_CACHE_TTL, 300)
-    : integerSetting(env.COMPLETE_CACHE_TTL, 3600);
-  const feedUrl = new URL("/the-christadelphian", request.url).toString();
-  const xml = renderRss(
-    {
-      title: "The Christadelphian Office - Blog",
-      homeUrl: "https://thechristadelphian.com/category/blog/",
-      feedUrl,
-      description:
-        "Full articles from The Christadelphian and Faith Alive blogs, linked to the original publisher.",
-      language: "en-gb",
-    },
-    result.items,
-    new Date(result.diagnostic.generatedAt),
-  );
-  return new Response(xml, {
-    headers: {
-      "Cache-Control": `public, max-age=${ttl}`,
-      "Content-Type": "application/rss+xml; charset=UTF-8",
-      "X-RSS-Bridge-Items": String(result.items.length),
-      "X-RSS-Bridge-Partial": String(result.diagnostic.partial),
-    },
-  });
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  return response;
 }
 
 export async function handleRequest(
@@ -173,66 +178,17 @@ export async function handleRequest(
 
   cache ??= caches.default;
 
-  if (url.pathname === "/tidings/status") {
-    try {
-      const response = await generateStatusResponse(
-        request,
-        env,
-        ctx,
-        cache,
-        "/tidings/status",
-        async () => (await buildTidingsFeed(tidingsOptions(env))).diagnostic,
-      );
-      return request.method === "HEAD" ? new Response(null, response) : response;
-    } catch (error) {
-      return jsonResponse(
-        { ok: false, error: error instanceof Error ? error.message : String(error) },
-        502,
-      );
-    }
-  }
+  const feed = FEEDS.find(({ path }) =>
+    [path, `${path}/feed`, `${path}/status`].includes(url.pathname),
+  );
+  if (!feed) return jsonResponse({ error: "Not found" }, 404);
 
-  if (url.pathname === "/the-christadelphian/status") {
-    try {
-      const response = await generateStatusResponse(
-        request,
-        env,
-        ctx,
-        cache,
-        "/the-christadelphian/status",
-        async () => (await buildChristadelphianFeed(christadelphianOptions(env))).diagnostic,
-      );
-      return request.method === "HEAD" ? new Response(null, response) : response;
-    } catch (error) {
-      return jsonResponse(
-        { ok: false, error: error instanceof Error ? error.message : String(error) },
-        502,
-      );
-    }
-  }
-
-  const isTidings = url.pathname === "/tidings" || url.pathname === "/tidings/feed";
-  const isChristadelphian =
-    url.pathname === "/the-christadelphian" || url.pathname === "/the-christadelphian/feed";
-  if (!isTidings && !isChristadelphian) {
-    return jsonResponse({ error: "Not found" }, 404);
-  }
-
-  const canonicalPath = isTidings ? "/tidings" : "/the-christadelphian";
+  const isStatus = url.pathname === `${feed.path}/status`;
+  const canonicalPath = isStatus ? url.pathname : feed.path;
   const cacheKey = new Request(new URL(canonicalPath, url).toString(), { method: "GET" });
-  const cached = await cache.match(cacheKey);
-  if (cached) {
-    const response = new Response(cached.body, cached);
-    response.headers.set("X-RSS-Bridge-Cache", "HIT");
-    return request.method === "HEAD" ? new Response(null, response) : response;
-  }
-
   try {
-    const response = isTidings
-      ? await generateTidingsFeed(request, env)
-      : await generateChristadelphianRss(request, env);
-    response.headers.set("X-RSS-Bridge-Cache", "MISS");
-    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    const respond = isStatus ? statusResponse : feedResponse;
+    const response = await respond(cacheKey, env, ctx, cache, feed);
     return request.method === "HEAD" ? new Response(null, response) : response;
   } catch (error) {
     return jsonResponse(

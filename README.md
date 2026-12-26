@@ -112,10 +112,7 @@ Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Fe
 In `src/index.ts`:
 
 1. Import the build function. Add the source's settings to `Env`, and write a `<source>Options(env)` function with safe defaults. Set the production values under `vars` in `wrangler.jsonc`.
-2. Add a function that builds the feed and calls `renderRss` with its title, home URL, `feedUrl`, description and language. Keep the same response headers and the partial or complete cache lifetime.
-3. Add a `/<source>/status` block that calls `generateStatusResponse` with its own canonical path.
-4. Accept `/<source>` and `/<source>/feed`, and add them to the 404 check.
-5. Replace the two `isTidings ? ... : ...` expressions, which choose the cache key and the feed. They assume only two feeds, so a third would get The Christadelphian's cached response and content.
+2. Add an entry to `FEEDS` with the path, the channel metadata and the build function. The Worker then serves `/<source>`, `/<source>/feed` and `/<source>/status`, each with the right cache key and headers.
 
 ### 4. Test it
 
