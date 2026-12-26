@@ -48,8 +48,8 @@ const child = spawn(command[0], command.slice(1), {
 });
 let timedOut = false;
 let spawnFailed = false;
+let stopSignal;
 let timeoutTimer;
-let forceKillTimer;
 
 function signalProcessGroup(signal) {
   if (!Number.isInteger(child.pid) || child.pid <= 0) return;
@@ -60,35 +60,45 @@ function signalProcessGroup(signal) {
   }
 }
 
+function stopProcessGroup(signal) {
+  signalProcessGroup(signal);
+  // Keep the grace timer alive after the leader exits. Descendants such as
+  // op may ignore the signal and still need a group-wide SIGKILL.
+  setTimeout(() => signalProcessGroup("SIGKILL"), 1000);
+}
+
 child.once("spawn", () => {
   timeoutTimer = setTimeout(() => {
     timedOut = true;
-    signalProcessGroup("SIGTERM");
-    // Keep the grace timer alive after the leader exits. Descendants such as
-    // op may ignore SIGTERM and still need a group-wide SIGKILL.
-    forceKillTimer = setTimeout(() => signalProcessGroup("SIGKILL"), 1000);
+    stopProcessGroup("SIGTERM");
   }, timeoutSeconds * 1000);
 });
 
+// The child has its own process group, so a signal to this runner does not reach it.
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(signal, () => {
+    if (timedOut || stopSignal) return;
+    stopSignal = signal;
+    clearTimeout(timeoutTimer);
+    stopProcessGroup(signal);
+  });
+}
+
 child.once("error", (error) => {
-  if (timedOut) return;
-  if (timeoutTimer) clearTimeout(timeoutTimer);
-  if (forceKillTimer) clearTimeout(forceKillTimer);
   spawnFailed = true;
   writeError(`Failed to start ${label}: ${error.message}`);
   process.exitCode = 1;
 });
 
 child.once("close", (code, signal) => {
-  if (timeoutTimer) clearTimeout(timeoutTimer);
+  clearTimeout(timeoutTimer);
   if (timedOut) {
     const unit = timeoutSeconds === 1 ? "second" : "seconds";
     writeError(`Timed out after ${timeoutSeconds} ${unit}: ${label}`);
     process.exitCode = 124;
     return;
   }
-  if (forceKillTimer) clearTimeout(forceKillTimer);
   if (spawnFailed) return;
-  const signalNumber = signal ? osConstants.signals[signal] : undefined;
-  process.exitCode = code ?? (signalNumber ? 128 + signalNumber : 1);
+  const endSignal = stopSignal ?? signal;
+  process.exitCode = endSignal ? 128 + osConstants.signals[endSignal] : (code ?? 1);
 });
