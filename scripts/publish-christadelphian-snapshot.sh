@@ -20,10 +20,6 @@ if [[ ! -x "$repo_root/node_modules/.bin/tsx" ]]; then
   print -u2 "Dependencies are not installed. Run npm ci in $repo_root"
   exit 1
 fi
-if [[ ! -f "$timeout_runner" ]]; then
-  print -u2 "Missing timeout runner: $timeout_runner"
-  exit 1
-fi
 
 supervised_git() {
   local operation=$1
@@ -117,11 +113,7 @@ bounded_git \
   "+refs/heads/data:refs/remotes/origin/data" || exit $?
 git worktree prune
 remove_stale_snapshot_worktrees || exit $?
-if git show-ref --verify --quiet refs/heads/data; then
-  git branch --force data refs/remotes/origin/data
-else
-  git branch data refs/remotes/origin/data
-fi
+git branch --force data refs/remotes/origin/data
 git worktree add "$data_worktree" data
 install -m 0644 "$snapshot_path" "$data_worktree/the-christadelphian-posts.json"
 

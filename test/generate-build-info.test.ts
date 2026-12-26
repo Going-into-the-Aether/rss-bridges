@@ -33,9 +33,9 @@ describe("build provenance generation", () => {
     status = "";
     tags = "";
     vi.mocked(execFileSync).mockImplementation((_file, args) => {
-      switch (args?.[9]) {
+      switch (args?.[3]) {
         case "rev-parse":
-          return args?.[10] === "--show-toplevel" ? root : sha;
+          return args?.[4] === "--show-toplevel" ? root : sha;
         case "ls-tree":
           return "";
         case "ls-files":
@@ -47,6 +47,33 @@ describe("build provenance generation", () => {
       }
     });
   });
+
+  const git = (args: string[]) => {
+    const result = spawnSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      env: Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+      ),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    return result.stdout.trim();
+  };
+
+  const commitFixture = () =>
+    git([
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "commit",
+      "-qm",
+      "fixture",
+    ]);
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });
@@ -71,13 +98,7 @@ describe("build provenance generation", () => {
       [
         "--no-optional-locks",
         "-c",
-        "core.fileMode=true",
-        "-c",
         "core.fsmonitor=false",
-        "-c",
-        "core.trustctime=true",
-        "-c",
-        "core.checkstat=default",
         "tag",
         "--no-column",
         "--points-at",
@@ -90,13 +111,7 @@ describe("build provenance generation", () => {
       [
         "--no-optional-locks",
         "-c",
-        "core.fileMode=true",
-        "-c",
         "core.fsmonitor=false",
-        "-c",
-        "core.trustctime=true",
-        "-c",
-        "core.checkstat=default",
         "ls-files",
         "--others",
         "--exclude-standard",
@@ -146,9 +161,9 @@ describe("build provenance generation", () => {
     "fails closed on Git %s failure",
     (command) => {
       vi.mocked(execFileSync).mockImplementation((_file, args) => {
-        if (args?.[9] === command || (command === "untracked" && args?.includes("--others")))
+        if (args?.[3] === command || (command === "untracked" && args?.includes("--others")))
           throw new Error("private path must not leak");
-        return args?.[9] === "rev-parse" ? (args?.[10] === "--show-toplevel" ? root : sha) : "";
+        return args?.[3] === "rev-parse" ? (args?.[4] === "--show-toplevel" ? root : sha) : "";
       });
       expect(() => generateBuildInfo(root)).toThrow(
         `Git ${command === "untracked" ? "ls-files" : command} failed`,
@@ -163,17 +178,6 @@ describe("build provenance generation", () => {
   });
 
   it("rejects persistent content hidden by a stale Git stat cache", () => {
-    const git = (args: string[]) => {
-      const result = spawnSync("git", args, {
-        cwd: root,
-        encoding: "utf8",
-        env: Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
-        ),
-      });
-      expect(result.status, result.stderr).toBe(0);
-      return result.stdout.trim();
-    };
     git(["init", "-q"]);
     mkdirSync(join(root, "scripts"));
     const script = join(root, "scripts/generate-build-info.ts");
@@ -183,19 +187,7 @@ describe("build provenance generation", () => {
     writeFileSync(target, "original");
     utimesSync(target, 1000000000, 1000000000);
     git(["add", "."]);
-    git([
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      "core.hooksPath=/dev/null",
-      "commit",
-      "-qm",
-      "fixture",
-    ]);
+    commitFixture();
     git(["config", "core.trustctime", "false"]);
     writeFileSync(target, "modified");
     utimesSync(target, 1000000000, 1000000000);
@@ -212,17 +204,6 @@ describe("build provenance generation", () => {
   it.each(["staged-only", "executable", "deleted", "filter", "symlink-parent", "case-name"])(
     "checks real Git %s state",
     (state) => {
-      const git = (args: string[]) => {
-        const result = spawnSync("git", args, {
-          cwd: root,
-          encoding: "utf8",
-          env: Object.fromEntries(
-            Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
-          ),
-        });
-        expect(result.status, result.stderr).toBe(0);
-        return result.stdout;
-      };
       git(["init", "-q"]);
       mkdirSync(join(root, "scripts"));
       const script = join(root, "scripts/generate-build-info.ts");
@@ -233,19 +214,7 @@ describe("build provenance generation", () => {
       const target = join(root, "nested/source.txt");
       writeFileSync(target, "original");
       git(["add", "."]);
-      git([
-        "-c",
-        "user.name=Fixture",
-        "-c",
-        "user.email=fixture@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "commit",
-        "-qm",
-        "fixture",
-      ]);
+      commitFixture();
       if (state === "staged-only") {
         writeFileSync(target, "modified");
         git(["add", "nested/source.txt"]);
@@ -269,32 +238,10 @@ describe("build provenance generation", () => {
   );
 
   it("refuses identity from an enclosing repository", () => {
-    const git = (args: string[]) => {
-      const result = spawnSync("git", args, {
-        cwd: root,
-        encoding: "utf8",
-        env: Object.fromEntries(
-          Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
-        ),
-      });
-      expect(result.status, result.stderr).toBe(0);
-    };
     git(["init", "-q"]);
     writeFileSync(join(root, ".gitignore"), "nested/\n");
     git(["add", ".gitignore"]);
-    git([
-      "-c",
-      "user.name=Fixture",
-      "-c",
-      "user.email=fixture@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      "core.hooksPath=/dev/null",
-      "commit",
-      "-qm",
-      "fixture",
-    ]);
+    commitFixture();
     const nested = join(root, "nested");
     mkdirSync(join(nested, "scripts"), { recursive: true });
     const script = join(nested, "scripts/generate-build-info.ts");
@@ -324,8 +271,8 @@ describe("moving source and hidden index flags", () => {
   it("rejects a changed HEAD instead of emitting stale provenance", () => {
     let heads = 0;
     vi.mocked(execFileSync).mockImplementation((_file, args) => {
-      if (args?.[10] === "--show-toplevel") return process.cwd();
-      if (args?.[9] === "rev-parse") return ++heads === 1 ? "a".repeat(40) : "b".repeat(40);
+      if (args?.[4] === "--show-toplevel") return process.cwd();
+      if (args?.[3] === "rev-parse") return ++heads === 1 ? "a".repeat(40) : "b".repeat(40);
       return "";
     });
     expect(() => collectBuildInfo(".")).toThrow("HEAD changed");
@@ -335,9 +282,9 @@ describe("moving source and hidden index flags", () => {
     "refuses hidden index flag %s in strict mode",
     (flags) => {
       vi.mocked(execFileSync).mockImplementation((_file, args) => {
-        if (args?.[10] === "--show-toplevel") return process.cwd();
-        if (args?.[9] === "rev-parse") return "a".repeat(40);
-        if (args?.[9] === "ls-files" && args.includes("-v")) return flags;
+        if (args?.[4] === "--show-toplevel") return process.cwd();
+        if (args?.[3] === "rev-parse") return "a".repeat(40);
+        if (args?.[3] === "ls-files" && args.includes("-v")) return flags;
         return "";
       });
       expect(() => collectBuildInfo(".", true)).toThrow("clean source");
