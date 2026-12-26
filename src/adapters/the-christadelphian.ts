@@ -1,5 +1,11 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
 import type { FeedItem, FeedResult, SkippedRecord, SourceDiagnostic } from "../types";
+import {
+  exclusiveAfter,
+  normalizeCanonicalUrl,
+  wordpressGmt,
+  type RenderedField,
+} from "../wordpress";
 
 const BASE_URL = "https://thechristadelphian.com";
 const POSTS_ENDPOINT = `${BASE_URL}/wp-json/wp/v2/posts`;
@@ -17,10 +23,6 @@ const CATEGORY_LABELS: Record<number, string> = {
   1300: "The Christadelphian",
   1301: "Faith Alive",
 };
-
-interface RenderedField {
-  rendered?: string | null;
-}
 
 interface FeaturedMedia {
   id?: number;
@@ -119,20 +121,6 @@ export function extractChristadelphianAuthors(html: string): string[] {
   return [...unique.values()];
 }
 
-function normalizeCanonicalUrl(value: string): string {
-  const url = new URL(value);
-  url.hash = "";
-  for (const key of [...url.searchParams.keys()]) {
-    if (/^(?:utm_|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key);
-  }
-  url.pathname = url.pathname === "/" ? "/" : `${url.pathname.replace(/\/+$/, "")}/`;
-  return url.toString();
-}
-
-function wordpressGmt(value: string): string {
-  return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
-}
-
 function generatedExcerpt(contentHtml: string): string {
   const paragraphs = [...contentHtml.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
     .map((match) => stripHtml(match[1]))
@@ -207,12 +195,6 @@ function mapPosts(records: ChristadelphianPost[]): {
     }
   }
   return { items, skippedRecords };
-}
-
-function exclusiveAfter(inclusiveStart: string): string {
-  const start = new Date(inclusiveStart);
-  if (Number.isNaN(start.getTime())) throw new Error(`Invalid bootstrap start: ${inclusiveStart}`);
-  return new Date(start.getTime() - 1).toISOString();
 }
 
 async function fetchPosts(options: ChristadelphianOptions): Promise<SourceFetch> {

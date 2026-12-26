@@ -1,8 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildTidingsFeed, extractAuthors, normalizeCanonicalUrl } from "../src/adapters/tidings";
+import { buildTidingsFeed, extractAuthors } from "../src/adapters/tidings";
 import existingOverrides from "../src/data/tidings-author-overrides.json";
+import { normalizeCanonicalUrl } from "../src/wordpress";
 
 const OUTPUT_PATH = resolve(
   dirname(fileURLToPath(import.meta.url)),

@@ -1,14 +1,16 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
 import type { FeedItem, FeedResult, SourceDiagnostic } from "../types";
+import {
+  exclusiveAfter,
+  normalizeCanonicalUrl,
+  wordpressGmt,
+  type RenderedField,
+} from "../wordpress";
 import tidingsAuthorOverrides from "../data/tidings-author-overrides.json";
 
 const BASE_URL = "https://tidings.org";
 const FALLBACK_AUTHOR = "The Christadelphian Tidings";
 const SOURCE_TYPES = ["magazine", "articles"] as const;
-
-interface RenderedField {
-  rendered?: string | null;
-}
 
 export interface WordPressRecord {
   id: number;
@@ -108,12 +110,6 @@ export function extractAuthors(html: string): string[] {
   return unique(authors);
 }
 
-function exclusiveAfter(inclusiveStart: string): string {
-  const start = new Date(inclusiveStart);
-  if (Number.isNaN(start.getTime())) throw new Error(`Invalid bootstrap start: ${inclusiveStart}`);
-  return new Date(start.getTime() - 1).toISOString();
-}
-
 export function extractImageUrl(html: string): string | undefined {
   const match = html.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i);
   if (!match) return undefined;
@@ -123,21 +119,6 @@ export function extractImageUrl(html: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function wordpressGmt(value: string): string {
-  return /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
-}
-
-export function normalizeCanonicalUrl(value: string): string {
-  const url = new URL(value);
-  url.hash = "";
-  url.hostname = url.hostname.toLowerCase();
-  for (const key of [...url.searchParams.keys()]) {
-    if (/^(?:utm_|fbclid$|gclid$)/i.test(key)) url.searchParams.delete(key);
-  }
-  url.pathname = url.pathname === "/" ? "/" : `${url.pathname.replace(/\/+$/, "")}/`;
-  return url.toString();
 }
 
 // Tidings moves an item from /magazine/ to /articles/ after its issue closes.

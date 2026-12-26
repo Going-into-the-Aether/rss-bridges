@@ -4,10 +4,10 @@ import {
   extractAuthors,
   extractImageUrl,
   mergeItems,
-  normalizeCanonicalUrl,
   type WordPressRecord,
 } from "../src/adapters/tidings";
 import type { FeedItem } from "../src/types";
+import { normalizeCanonicalUrl } from "../src/wordpress";
 import issue40Fixtures from "./fixtures/tidings-issue-40.json";
 
 function record(overrides: Partial<WordPressRecord> = {}): WordPressRecord {
