@@ -59,11 +59,15 @@ function plausibleAuthor(value: string): boolean {
   );
 }
 
+// A comma before a name suffix is part of the name. "Sr. Jane Doe" is a title, so the
+// suffix must also end the name.
+const NAME_SEPARATOR = /\s*,(?!\s*(?:Jr|Sr|II|III|IV)\.?\s*(?:$|,|&|and\b))\s*/i;
+
 function splitAuthorLine(value: string): string[] {
   const normalized = value.replace(/^\s*by\s+/i, "").replace(/^[,\s]+|[,\s]+$/g, "");
   const semicolonParts = normalized.split(/\s*;\s*/);
   return semicolonParts.flatMap((part) => {
-    const commaParts = part.split(/\s*,\s*/).filter(Boolean);
+    const commaParts = part.split(NAME_SEPARATOR).filter(Boolean);
     if (commaParts.length > 1) {
       const names = commaParts.flatMap((name) => splitAuthorLine(name));
       if (names.length >= commaParts.length) return names;

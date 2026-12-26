@@ -120,6 +120,16 @@ describe("Tidings author extraction", () => {
     ).toEqual(["Nathan Giordano", "Antonia Giordano", "Dave Giordano"]);
   });
 
+  it.each([
+    ["John Smith, Jr.", ["John Smith, Jr."]],
+    ["John Smith, III, Mary Jones", ["John Smith, III", "Mary Jones"]],
+    ["John Smith, Jr. and Mary Jones", ["John Smith, Jr.", "Mary Jones"]],
+    ["Bro. John Smith, Sr. Mary Jones", ["Bro. John Smith", "Sr. Mary Jones"]],
+  ])("keeps a name suffix with its name: %s", (names, authors) => {
+    expect(extractAuthors(`<div>By <b>${names}</b></div>`)).toEqual(authors);
+    expect(extractAuthors(`<p><i>${names},<br />Austin Ecclesia, TX</i></p>`)).toEqual(authors);
+  });
+
   it("extracts a signature nested after prose without including the prose", () => {
     expect(
       extractAuthors(
