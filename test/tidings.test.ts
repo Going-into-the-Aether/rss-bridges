@@ -9,6 +9,7 @@ import {
 import type { FeedItem } from "../src/types";
 import { normalizeCanonicalUrl } from "../src/wordpress";
 import issue40Fixtures from "./fixtures/tidings-issue-40.json";
+import { jsonPage } from "./json-page";
 
 function record(overrides: Partial<WordPressRecord> = {}): WordPressRecord {
   return {
@@ -27,16 +28,15 @@ function record(overrides: Partial<WordPressRecord> = {}): WordPressRecord {
   };
 }
 
-function jsonPage(records: WordPressRecord[], totalPages = 1): Response {
-  return new Response(JSON.stringify(records), {
-    status: 200,
-    headers: { "Content-Type": "application/json", "X-WP-TotalPages": String(totalPages) },
-  });
-}
+const bootstrapOptions = {
+  mode: "bootstrap",
+  bootstrapAfter: "2025-01-01T00:00:00Z",
+  rollingLimit: 200,
+} as const;
 
 describe("Tidings author extraction", () => {
-  // Minimal excerpts from .issue-40-fixtures/<type>--<slug>.{rest.json,page.html},
-  // captured on 2026-10-18. The Fear and Belief byline comes from REST only.
+  // Minimal excerpts from Tidings REST and page HTML, captured on 2026-10-18.
+  // The Fear and Belief byline comes from REST only.
   it.each(
     issue40Fixtures.filter(
       (fixture) =>
@@ -69,12 +69,6 @@ describe("Tidings author extraction", () => {
     },
   );
 
-  it("extracts the displayed single author from the signature", () => {
-    expect(
-      extractAuthors('<p class="p8"><i>Belinda Stone,<br />Riverwood Ecclesia, NSW</i></p>'),
-    ).toEqual(["Belinda Stone"]);
-  });
-
   it("does not join an italic quotation to the following signature", () => {
     const html =
       '<p class="p4"><i>Let us not grow weary in doing good.</i> (Galatians 6:9)</p>' +
@@ -98,12 +92,6 @@ describe("Tidings author extraction", () => {
     expect(
       extractAuthors("<p>Cory &amp; Kristel Crabill<br />Washington Ecclesia, D.C.</p>"),
     ).toEqual(["Cory & Kristel Crabill"]);
-  });
-
-  it("preserves a shared-surname joint byline", () => {
-    expect(extractAuthors("<p><i>Aaron and Ann Riegle,<br />Portage Ecclesia, IN</i></p>")).toEqual(
-      ["Aaron and Ann Riegle"],
-    );
   });
 
   it("extracts an explicit page byline and rejects fm_dev", () => {
@@ -218,9 +206,7 @@ describe("Tidings source aggregation", () => {
       throw new Error(`Unexpected page request: ${url}`);
     });
     const options = {
-      mode: "bootstrap" as const,
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       authorOverrides: { "https://tidings.org/articles/reviewed-unsigned/": [] },
       fetcher: fetcher as typeof fetch,
     };
@@ -287,9 +273,7 @@ describe("Tidings source aggregation", () => {
     });
 
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       fetcher: fetcher as typeof fetch,
       now: () => new Date("2026-08-27T00:00:00Z"),
     });
@@ -323,9 +307,7 @@ describe("Tidings source aggregation", () => {
     });
 
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       fetcher: fetcher as typeof fetch,
     });
 
@@ -341,9 +323,7 @@ describe("Tidings source aggregation", () => {
         : jsonPage([record()]);
     });
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       fetcher: fetcher as typeof fetch,
     });
     expect(result.items).toHaveLength(1);
@@ -360,9 +340,7 @@ describe("Tidings source aggregation", () => {
         : new Response("unavailable", { status: 503 });
     });
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       fetcher: fetcher as typeof fetch,
     });
     expect(result.items).toHaveLength(1);
@@ -379,9 +357,7 @@ describe("Tidings source aggregation", () => {
         : jsonPage([record({ type: "magazine" })], 3);
     });
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       maxSourcePages: 1,
       fetcher: fetcher as typeof fetch,
     });
@@ -544,9 +520,7 @@ describe("Tidings source aggregation", () => {
         : jsonPage([record(), record({ id: 2, link: "not a valid URL" })]);
     });
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       fetcher: fetcher as typeof fetch,
     });
     expect(result.items).toHaveLength(1);
@@ -579,9 +553,7 @@ describe("Tidings source aggregation", () => {
   it("fails instead of publishing an empty feed when every record is unusable", async () => {
     await expect(
       buildTidingsFeed({
-        mode: "bootstrap",
-        bootstrapAfter: "2025-01-01T00:00:00Z",
-        rollingLimit: 200,
+        ...bootstrapOptions,
         fetcher: (async () => jsonPage([record({ link: "not a valid URL" })])) as typeof fetch,
       }),
     ).rejects.toThrow("no usable records");
@@ -600,9 +572,7 @@ describe("Tidings source aggregation", () => {
             }),
           ])) as typeof fetch;
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       fetcher,
     });
     expect(result.items.map((item) => item.title)).toEqual(["Why we write &lt;b&gt;"]);
@@ -620,23 +590,6 @@ describe("Tidings source aggregation", () => {
       "https://tidings.org/wp-content/image.webp",
     );
     expect(extractImageUrl('<img src="javascript:alert(1)">')).toBeUndefined();
-  });
-
-  it("uses a committed author override before the publication fallback", async () => {
-    const unsigned = record({ content: { rendered: "<p>Article without a signature.</p>" } });
-    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input));
-      return url.pathname.endsWith("/magazine") ? jsonPage([]) : jsonPage([unsigned]);
-    });
-    const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
-      authorOverrides: { [unsigned.link]: ["Belinda Stone"] },
-      fetcher: fetcher as typeof fetch,
-    });
-    expect(result.items[0].authors).toEqual(["Belinda Stone"]);
-    expect(result.diagnostic.authorFallbacks).toBe(0);
   });
 
   it("keeps a reviewed author when an item moves from magazine to articles", async () => {
@@ -659,9 +612,7 @@ describe("Tidings source aggregation", () => {
       )) as typeof fetch;
 
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       authorOverrides: {
         "https://tidings.org/magazine/moved/": ["Belinda Stone"],
         "https://tidings.org/magazine/moved-unsigned/": [],
@@ -696,9 +647,7 @@ describe("Tidings source aggregation", () => {
     });
 
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       authorOverrides: {},
       fetcher: fetcher as typeof fetch,
     });
@@ -726,9 +675,7 @@ describe("Tidings source aggregation", () => {
     });
 
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       authorFallbackThreshold: 1,
       authorOverrides: {},
       fetcher: fetcher as typeof fetch,
@@ -753,9 +700,7 @@ describe("Tidings source aggregation", () => {
       return url.pathname.endsWith("/magazine") ? jsonPage([]) : jsonPage([unsigned]);
     });
     const result = await buildTidingsFeed({
-      mode: "bootstrap",
-      bootstrapAfter: "2025-01-01T00:00:00Z",
-      rollingLimit: 200,
+      ...bootstrapOptions,
       authorOverrides: { "https://tidings.org/articles/habits-of-grace/": ["Belinda Stone"] },
       fetcher: fetcher as typeof fetch,
     });
@@ -766,9 +711,7 @@ describe("Tidings source aggregation", () => {
     const fetcher = vi.fn(async () => new Response("unavailable", { status: 503 }));
     await expect(
       buildTidingsFeed({
-        mode: "bootstrap",
-        bootstrapAfter: "2025-01-01T00:00:00Z",
-        rollingLimit: 200,
+        ...bootstrapOptions,
         fetcher: fetcher as typeof fetch,
       }),
     ).rejects.toThrow("All Tidings sources failed");

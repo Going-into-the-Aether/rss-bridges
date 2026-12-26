@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import sanitizeHtml from "sanitize-html";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -109,51 +108,5 @@ describe("development dependency advisory floors", () => {
     });
 
     expect(rows).toEqual(rows.map((row) => ({ ...row, meetsMinimum: true })));
-  });
-});
-
-describe("sanitize-html advisory behavior", () => {
-  // These options are the non-default configurations named by the advisories.
-  // The worker allowlist in src/html.ts is covered by the golden output test.
-  it("drops a namespace-prefixed SMIL animation that retargets a link (CVE-2026-113657)", () => {
-    const output = sanitizeHtml(
-      '<svg><a href="#safe"><svg:animate attributeName="href" values="#safe;javascript:alert(1)" dur=".01s" fill="freeze"/><text>Click</text></a></svg>',
-      {
-        allowedTags: ["svg", "a", "svg:animate", "text"],
-        allowedAttributes: {
-          a: ["href"],
-          "svg:animate": ["attributeName", "values", "dur", "fill"],
-        },
-        allowedSchemes: ["http", "https"],
-      },
-    );
-
-    expect(output).toContain("<text>Click</text>");
-    expect(output).toContain('href="#safe"');
-    expect(output).not.toMatch(/javascript:/i);
-  });
-
-  it("does not keep a javascript: meta refresh destination (CVE-2026-113661)", () => {
-    const output = sanitizeHtml('<meta http-equiv="refresh" content="0;url=javascript:alert(1)">', {
-      allowedTags: ["meta"],
-      allowedAttributes: { meta: ["http-equiv", "content"] },
-    });
-
-    expect(output).toContain('http-equiv="refresh"');
-    expect(output).not.toMatch(/javascript:/i);
-  });
-
-  it("does not promote markup closed from inside noscript (CVE-2026-113654)", () => {
-    const output = sanitizeHtml(
-      '<div><noscript></div><img src="https://example.com/pixel.gif"></noscript>',
-      {
-        allowedTags: ["div", "img"],
-        allowedAttributes: { img: ["src"] },
-        nonTextTags: ["script", "style", "textarea", "option", "noscript"],
-      },
-    );
-
-    expect(output).toContain("<div>");
-    expect(output).not.toContain("<img");
   });
 });

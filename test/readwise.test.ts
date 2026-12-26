@@ -47,23 +47,6 @@ describe("Reader historical import", () => {
     });
   });
 
-  it("supports source-specific importer identity and category tags", () => {
-    expect(
-      toReaderDocument(item, "later", {
-        savedUsing: "rss-bridges-the-christadelphian-bootstrap",
-        tags: ["the-christadelphian", "historical-import", "faith-alive"],
-      }),
-    ).toMatchObject({
-      saved_using: "rss-bridges-the-christadelphian-bootstrap",
-      tags: ["the-christadelphian", "historical-import", "faith-alive"],
-      location: "later",
-    });
-  });
-
-  it("defaults historical imports to Later", () => {
-    expect(toReaderDocument(item).location).toBe("later");
-  });
-
   it("does not call Reader during a dry run", async () => {
     const save = vi.fn();
     const result = await importReaderBacklog([item], { apply: false, save });

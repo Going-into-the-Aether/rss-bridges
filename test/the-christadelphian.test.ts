@@ -4,6 +4,7 @@ import {
   extractChristadelphianAuthors,
   type ChristadelphianPost,
 } from "../src/adapters/the-christadelphian";
+import { jsonPage } from "./json-page";
 
 function post(overrides: Partial<ChristadelphianPost> = {}): ChristadelphianPost {
   return {
@@ -29,17 +30,6 @@ function post(overrides: Partial<ChristadelphianPost> = {}): ChristadelphianPost
     },
     ...overrides,
   };
-}
-
-function jsonPage(records: ChristadelphianPost[], totalPages = 1): Response {
-  return new Response(JSON.stringify(records), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/json",
-      "X-WP-Total": String(records.length),
-      "X-WP-TotalPages": String(totalPages),
-    },
-  });
 }
 
 describe("theChristadelphian.com adapter", () => {

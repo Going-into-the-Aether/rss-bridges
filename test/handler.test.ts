@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { christadelphianOptions, handleRequest, tidingsOptions } from "../src/index";
+import { jsonPage } from "./json-page";
 
 class MemoryCache {
   readonly values = new Map<string, Response>();
@@ -103,15 +104,7 @@ describe("HTTP routing", () => {
   });
 
   it("reuses cached Tidings diagnostics across repeated status requests", async () => {
-    const fetcher = vi.fn(
-      async () =>
-        new Response("[]", {
-          headers: {
-            "Content-Type": "application/json; charset=UTF-8",
-            "X-WP-TotalPages": "1",
-          },
-        }),
-    );
+    const fetcher = vi.fn(async () => jsonPage([]));
     vi.stubGlobal("fetch", fetcher);
     const cache = new MemoryCache();
     const pending: Promise<unknown>[] = [];
@@ -143,15 +136,7 @@ describe("HTTP routing", () => {
   });
 
   it("reuses cached Christadelphian diagnostics without another snapshot request", async () => {
-    const fetcher = vi.fn(
-      async () =>
-        new Response("[]", {
-          headers: {
-            "Content-Type": "application/json; charset=UTF-8",
-            "X-WP-TotalPages": "1",
-          },
-        }),
-    );
+    const fetcher = vi.fn(async () => jsonPage([]));
     vi.stubGlobal("fetch", fetcher);
     const cache = new MemoryCache();
     const pending: Promise<unknown>[] = [];
@@ -211,34 +196,25 @@ describe("HTTP routing", () => {
   it("generates the combined Christadelphian feed with source category and full body", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify([
-              {
-                id: 1,
-                date_gmt: "2026-08-18T13:00:10",
-                modified_gmt: "2026-08-18T13:10:10",
-                link: "https://thechristadelphian.com/blog/faith-alive/called-by-name/",
-                title: { rendered: "Called by name" },
-                excerpt: { rendered: "<p>Short summary.</p>" },
-                content: { rendered: "<p>The complete article body.</p>" },
-                featured_media: 2,
-                categories: [1301],
-                _embedded: {
-                  "wp:featuredmedia": [
-                    { id: 2, source_url: "https://thechristadelphian.com/image.jpg" },
-                  ],
-                },
-              },
-            ]),
-            {
-              headers: {
-                "Content-Type": "application/json; charset=UTF-8",
-                "X-WP-TotalPages": "1",
-              },
+      vi.fn(async () =>
+        jsonPage([
+          {
+            id: 1,
+            date_gmt: "2026-08-18T13:00:10",
+            modified_gmt: "2026-08-18T13:10:10",
+            link: "https://thechristadelphian.com/blog/faith-alive/called-by-name/",
+            title: { rendered: "Called by name" },
+            excerpt: { rendered: "<p>Short summary.</p>" },
+            content: { rendered: "<p>The complete article body.</p>" },
+            featured_media: 2,
+            categories: [1301],
+            _embedded: {
+              "wp:featuredmedia": [
+                { id: 2, source_url: "https://thechristadelphian.com/image.jpg" },
+              ],
             },
-          ),
+          },
+        ]),
       ),
     );
     const response = await handleRequest(
