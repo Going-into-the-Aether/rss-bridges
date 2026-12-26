@@ -1,8 +1,10 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
-import type { FeedItem, FeedResult, SourceDiagnostic } from "../types";
+import type { FeedItem, FeedResult, SkippedRecord, SourceDiagnostic } from "../types";
 import {
   exclusiveAfter,
+  mapRecords,
   normalizeCanonicalUrl,
+  publishedGmt,
   wordpressGmt,
   type RenderedField,
 } from "../wordpress";
@@ -150,9 +152,9 @@ function mapRecord(record: WordPressRecord, authorOverrides: Record<string, stri
 
   return {
     id: `${record.type}:${record.id}`,
-    title: decodeHtmlEntities(stripHtml(record.title.rendered ?? "Untitled")),
+    title: stripHtml(record.title.rendered ?? "Untitled"),
     url: canonicalUrl,
-    publishedAt: wordpressGmt(record.date_gmt),
+    publishedAt: publishedGmt(record.date_gmt),
     modifiedAt: wordpressGmt(record.modified_gmt ?? record.date_gmt),
     authors: usedFallbackAuthor ? [FALLBACK_AUTHOR] : authors,
     description: descriptionFrom(record),
@@ -162,19 +164,6 @@ function mapRecord(record: WordPressRecord, authorOverrides: Record<string, stri
     sourceType: record.type,
     usedFallbackAuthor,
   };
-}
-
-function mapRecords(
-  records: WordPressRecord[],
-  authorOverrides: Record<string, string[]>,
-): FeedItem[] {
-  return records.flatMap((record) => {
-    try {
-      return [mapRecord(record, authorOverrides)];
-    } catch {
-      return [];
-    }
-  });
 }
 
 async function fetchSource(
@@ -305,10 +294,14 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
     throw new Error(`All Tidings sources failed: ${details}`);
   }
 
-  let mapped = mapRecords(
-    sourceResults.flatMap((result) => result.records),
-    authorOverrides,
-  );
+  const mapped: FeedItem[] = [];
+  const skippedRecords = SOURCE_TYPES.map((): SkippedRecord[] => []);
+  const addRecords = (records: WordPressRecord[], sourceIndex: number) => {
+    const result = mapRecords(records, (record) => mapRecord(record, authorOverrides));
+    mapped.push(...result.items);
+    skippedRecords[sourceIndex].push(...result.skippedRecords);
+  };
+  sourceResults.forEach((result, index) => addRecords(result.records, index));
   let items = mergeItems(mapped);
   if (options.mode === "rolling") {
     const maxSourcePages = options.maxSourcePages ?? 50;
@@ -334,16 +327,18 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
             : null,
         ),
       );
-      const newRecords: WordPressRecord[] = [];
       sourceResults = sourceResults.map((result, index) => {
         const addition = additions[index];
         if (!addition) return result;
-        newRecords.push(...addition.records);
+        addRecords(addition.records, index);
         return combineSourceFetch(result, addition);
       });
-      mapped = [...mapped, ...mapRecords(newRecords, authorOverrides)];
       items = mergeItems(mapped);
     }
+  }
+  const firstSkipped = skippedRecords.flat()[0];
+  if (items.length === 0 && firstSkipped) {
+    throw new Error(`The Tidings sources returned no usable records: ${firstSkipped.reason}`);
   }
   if (options.mode === "rolling") items = items.slice(0, options.rollingLimit);
   const underfilled = options.mode === "rolling" && items.length < options.rollingLimit;
@@ -364,7 +359,10 @@ export async function buildTidingsFeed(options: TidingsOptions): Promise<FeedRes
   const generatedAt = (options.now ?? (() => new Date()))().toISOString();
   const completeSources = sourceResults.filter((result) => result.diagnostic.ok).length;
   const sources = Object.fromEntries(
-    SOURCE_TYPES.map((source, index) => [source, sourceResults[index].diagnostic]),
+    SOURCE_TYPES.map((source, index) => [
+      source,
+      { ...sourceResults[index].diagnostic, skippedRecords: skippedRecords[index] },
+    ]),
   );
 
   return {

@@ -158,6 +158,23 @@ describe("theChristadelphian.com adapter", () => {
     });
   });
 
+  it("skips a post with no date, and decodes a title only once", async () => {
+    const result = await buildChristadelphianFeed({
+      mode: "rolling",
+      bootstrapAfter: "2024-01-01T00:00:00Z",
+      rollingLimit: 200,
+      fetcher: (async () =>
+        jsonPage([
+          post({ title: { rendered: "Why we write &amp;lt;b&amp;gt;" } }),
+          post({ id: 2, date_gmt: null as unknown as string }),
+        ])) as typeof fetch,
+    });
+    expect(result.items.map((item) => item.title)).toEqual(["Why we write &lt;b&gt;"]);
+    expect(result.diagnostic.sources.posts.skippedRecords).toMatchObject([
+      { id: 2, reason: "Invalid date_gmt: null" },
+    ]);
+  });
+
   it("fails instead of publishing an empty feed when every post is unusable", async () => {
     await expect(
       buildChristadelphianFeed({

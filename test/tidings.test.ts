@@ -541,6 +541,68 @@ describe("Tidings source aggregation", () => {
     });
     expect(result.items).toHaveLength(1);
     expect(result.items[0].url).toBe("https://tidings.org/articles/habits-of-grace/");
+    expect(result.diagnostic).toMatchObject({ ok: true, partial: false });
+    expect(result.diagnostic.sources.magazine.skippedRecords).toEqual([]);
+    expect(result.diagnostic.sources.articles.skippedRecords).toEqual([
+      { id: 2, url: "not a valid URL", reason: expect.stringContaining("Invalid URL") },
+    ]);
+  });
+
+  it("reports records skipped on additional rolling pages", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/magazine")) return jsonPage([]);
+      const page = Number(url.searchParams.get("page"));
+      const link = page === 3 ? "not a valid URL" : `https://tidings.org/articles/item-${page}/`;
+      return jsonPage([record({ id: page, link })], 3);
+    });
+    const result = await buildTidingsFeed({
+      mode: "rolling",
+      bootstrapAfter: "2025-01-01T00:00:00Z",
+      rollingLimit: 3,
+      fetcher: fetcher as typeof fetch,
+    });
+    expect(result.items).toHaveLength(2);
+    expect(result.diagnostic.sources.articles.skippedRecords).toMatchObject([{ id: 3 }]);
+  });
+
+  it("fails instead of publishing an empty feed when every record is unusable", async () => {
+    await expect(
+      buildTidingsFeed({
+        mode: "bootstrap",
+        bootstrapAfter: "2025-01-01T00:00:00Z",
+        rollingLimit: 200,
+        fetcher: (async () => jsonPage([record({ link: "not a valid URL" })])) as typeof fetch,
+      }),
+    ).rejects.toThrow("no usable records");
+  });
+
+  it("skips a record with no date, and decodes a title only once", async () => {
+    const fetcher = (async (input: RequestInfo | URL) =>
+      String(input).includes("/magazine?")
+        ? jsonPage([])
+        : jsonPage([
+            record({ title: { rendered: "Why we write &amp;lt;b&amp;gt;" } }),
+            record({
+              id: 2,
+              link: "https://tidings.org/articles/undated/",
+              date_gmt: null as unknown as string,
+            }),
+          ])) as typeof fetch;
+    const result = await buildTidingsFeed({
+      mode: "bootstrap",
+      bootstrapAfter: "2025-01-01T00:00:00Z",
+      rollingLimit: 200,
+      fetcher,
+    });
+    expect(result.items.map((item) => item.title)).toEqual(["Why we write &lt;b&gt;"]);
+    expect(result.diagnostic.sources.articles.skippedRecords).toEqual([
+      {
+        id: 2,
+        url: "https://tidings.org/articles/undated/",
+        reason: "Invalid date_gmt: null",
+      },
+    ]);
   });
 
   it("resolves relative images and rejects executable image schemes", () => {

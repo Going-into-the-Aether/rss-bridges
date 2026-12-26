@@ -10,7 +10,7 @@ The adapters serve Tidings.org and theChristadelphian.com with canonical URLs, d
 | --- | --- |
 | <https://feeds.atwood.fyi/build-info.json> | Uncached Worker source, build, release, and Cloudflare version identity |
 | <https://feeds.atwood.fyi/tidings> | Tidings.org RSS 2.0 feed |
-| <https://feeds.atwood.fyi/tidings/status> | Source, extraction, partial-feed, and author-fallback diagnostics |
+| <https://feeds.atwood.fyi/tidings/status> | Source, extraction, partial-feed, skipped-record, and author-fallback diagnostics |
 | <https://feeds.atwood.fyi/the-christadelphian> | Combined The Christadelphian and Faith Alive full-content RSS feed |
 | <https://feeds.atwood.fyi/the-christadelphian/status> | Live or relay source, snapshot timestamp, item-count, skipped-post, and author-fallback diagnostics |
 
@@ -99,12 +99,12 @@ Then try `/wp-json/wp/v2/posts`. A WordPress API is not a feed, and finding one 
 
 Create `src/adapters/<source>.ts`. Export an options type and a `build<Source>Feed(options)` function that returns a `FeedResult` from `src/types.ts`. Accept optional `fetcher` and `now` options so that tests need no network or clock.
 
-- Map each record to a `FeedItem`. Use `stripHtml`, `decodeHtmlEntities` and `sanitizeHtmlContent` from `src/html.ts`, and pass the source's origin to `sanitizeHtmlContent` so that relative links resolve.
+- Map each record to a `FeedItem`. Use `stripHtml` (which also decodes entities) and `sanitizeHtmlContent` from `src/html.ts`, and pass the source's origin to `sanitizeHtmlContent` so that relative links resolve.
 - Put the full sanitized body in `contentHtml`. `src/rss.ts` writes it to both `description` and `content:encoded`. The item's own `description` field is an excerpt and does not appear in the RSS.
-- Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone: both adapters append `Z` to a WordPress `date_gmt` value that has none.
+- Normalize `url`, because it becomes the GUID. Give `publishedAt` a time zone. For a WordPress source, use `normalizeCanonicalUrl` and `publishedGmt` from `src/wordpress.ts`.
 - Use only a byline that the source displays. Otherwise use a publication-level name and set `usedFallbackAuthor`. Never use a CMS account name.
 - Sort items newest first, and apply the rolling limit in `rolling` mode.
-- Skip a malformed record instead of failing the feed, as both adapters do. Report what you skip, as The Christadelphian adapter does in `diagnostic.sources.posts.skippedRecords`. If no record is usable, throw an error.
+- Skip a malformed record instead of failing the feed, as both adapters do. `mapRecords` in `src/wordpress.ts` does this for a WordPress source. Report what you skip in `diagnostic.sources.<name>.skippedRecords`. If no record is usable, throw an error.
 - Report each upstream in `diagnostic.sources`. If some data is missing, return what you have with `ok: false` and `partial: true`. If every upstream fails and there are no records, throw an error. The Worker turns it into a 502.
 
 ### 3. Add the routes

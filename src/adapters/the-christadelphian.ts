@@ -1,8 +1,10 @@
 import { decodeHtmlEntities, sanitizeHtmlContent, stripHtml } from "../html";
-import type { FeedItem, FeedResult, SkippedRecord, SourceDiagnostic } from "../types";
+import type { FeedItem, FeedResult, SourceDiagnostic } from "../types";
 import {
   exclusiveAfter,
+  mapRecords,
   normalizeCanonicalUrl,
+  publishedGmt,
   wordpressGmt,
   type RenderedField,
 } from "../wordpress";
@@ -163,9 +165,9 @@ function mapPost(record: ChristadelphianPost): FeedItem {
   const excerpt = stripHtml(record.excerpt?.rendered ?? "") || generatedExcerpt(contentHtml);
   return {
     id: `the-christadelphian:${record.id}`,
-    title: decodeHtmlEntities(stripHtml(record.title.rendered ?? "Untitled")),
+    title: stripHtml(record.title.rendered ?? "Untitled"),
     url: normalizeCanonicalUrl(record.link),
-    publishedAt: wordpressGmt(record.date_gmt),
+    publishedAt: publishedGmt(record.date_gmt),
     modifiedAt: wordpressGmt(record.modified_gmt ?? record.date_gmt),
     authors: explicitAuthors.length > 0 ? explicitAuthors : [FALLBACK_AUTHOR],
     description: excerpt,
@@ -175,26 +177,6 @@ function mapPost(record: ChristadelphianPost): FeedItem {
     sourceType: sourceType(categories),
     usedFallbackAuthor: explicitAuthors.length === 0,
   };
-}
-
-function mapPosts(records: ChristadelphianPost[]): {
-  items: FeedItem[];
-  skippedRecords: SkippedRecord[];
-} {
-  const items: FeedItem[] = [];
-  const skippedRecords: SkippedRecord[] = [];
-  for (const record of records) {
-    try {
-      items.push(mapPost(record));
-    } catch (error) {
-      skippedRecords.push({
-        id: record.id,
-        url: record.link,
-        reason: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-  return { items, skippedRecords };
 }
 
 async function fetchPosts(options: ChristadelphianOptions): Promise<SourceFetch> {
@@ -327,7 +309,7 @@ export async function buildChristadelphianFeed(
   if (!source.diagnostic.ok && source.records.length === 0) {
     throw new Error(`The Christadelphian source failed: ${source.diagnostic.error}`);
   }
-  const mapped = mapPosts(source.records);
+  const mapped = mapRecords(source.records, mapPost);
   if (mapped.items.length === 0 && mapped.skippedRecords.length > 0) {
     throw new Error(
       `The Christadelphian source returned no usable posts: ${mapped.skippedRecords[0].reason}`,

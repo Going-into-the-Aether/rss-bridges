@@ -22,6 +22,10 @@ const feed = await buildTidingsFeed({
 assertCompleteFeed(feed);
 
 console.log(`Eligible Tidings articles: ${feed.items.length}`);
+const skippedRecords = Object.values(feed.diagnostic.sources).flatMap(
+  (source) => source.skippedRecords ?? [],
+);
+console.log(`Skipped records: ${JSON.stringify(skippedRecords)}`);
 if (!apply) {
   console.log("Dry run only. Re-run with --apply to write idempotently to Reader.");
 }
