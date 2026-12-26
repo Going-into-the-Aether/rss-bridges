@@ -144,7 +144,7 @@ describe("theChristadelphian.com adapter", () => {
       fetcher: (async () => jsonPage([emptyPost, post()])) as typeof fetch,
     });
 
-    expect(result.items.map((item) => item.id)).toEqual(["the-christadelphian:117869"]);
+    expect(result.items.map((item) => item.url)).toEqual([post().link]);
     expect(result.diagnostic).toMatchObject({ ok: true, partial: false, mergedItems: 1 });
     expect(result.diagnostic.sources.posts).toMatchObject({
       recordsFetched: 2,

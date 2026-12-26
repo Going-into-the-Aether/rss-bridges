@@ -50,7 +50,6 @@ export interface ChristadelphianOptions {
   mode: "bootstrap" | "rolling";
   bootstrapAfter: string;
   rollingLimit: number;
-  maxPages?: number;
   fetcher?: typeof fetch;
   now?: () => Date;
 }
@@ -164,7 +163,6 @@ function mapPost(record: ChristadelphianPost): FeedItem {
   const categories = categoryLabels(record);
   const excerpt = stripHtml(record.excerpt?.rendered ?? "") || generatedExcerpt(contentHtml);
   return {
-    id: `the-christadelphian:${record.id}`,
     title: stripHtml(record.title.rendered ?? "Untitled"),
     url: normalizeCanonicalUrl(record.link),
     publishedAt: publishedGmt(record.date_gmt),
@@ -187,7 +185,7 @@ async function fetchPosts(options: ChristadelphianOptions): Promise<SourceFetch>
   let activeEndpoint = 0;
   let diagnosticEndpoint = POSTS_ENDPOINT;
   const pageCap = Math.min(
-    options.maxPages ?? 50,
+    50,
     options.mode === "rolling"
       ? Math.ceil(options.rollingLimit / 100) + 1
       : Number.POSITIVE_INFINITY,

@@ -1,5 +1,4 @@
 export interface FeedItem {
-  id: string;
   title: string;
   url: string;
   publishedAt: string;

@@ -5,7 +5,6 @@ import type { FeedItem } from "../src/types";
 describe("RSS rendering", () => {
   it("emits Reader-facing metadata and valid XML escaping", () => {
     const item: FeedItem = {
-      id: "magazine:1",
       title: "Faith & Fellowship\u0000",
       url: "https://tidings.org/magazine/faith-fellowship/",
       publishedAt: "2026-08-25T13:00:00Z",

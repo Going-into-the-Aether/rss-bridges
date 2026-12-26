@@ -9,7 +9,6 @@ import {
 import type { FeedItem, FeedResult } from "../src/types";
 
 const item: FeedItem = {
-  id: "articles:1",
   title: "Faith & Fellowship",
   url: "https://tidings.org/articles/faith-fellowship/",
   publishedAt: "2026-08-25T13:00:00Z",
@@ -85,7 +84,7 @@ describe("Reader historical import", () => {
       .fn()
       .mockResolvedValueOnce({ status: 201, id: "new-id" })
       .mockResolvedValueOnce({ status: 200, id: "existing-id" });
-    const result = await importReaderBacklog([item, { ...item, id: "articles:2" }], {
+    const result = await importReaderBacklog([item, item], {
       apply: true,
       save,
       wait: async () => undefined,
@@ -219,7 +218,7 @@ describe("Reader historical import", () => {
       .mockResolvedValueOnce({ status: "retained" })
       .mockResolvedValueOnce({ status: "rejected", reason: "location mismatch" })
       .mockResolvedValueOnce({ status: "missing", reason: "not found" });
-    const items = [item, { ...item, id: "articles:2" }, { ...item, id: "articles:3" }];
+    const items = [item, item, item];
 
     const wait = vi.fn(async () => undefined);
     const result = await importReaderBacklog(items, {

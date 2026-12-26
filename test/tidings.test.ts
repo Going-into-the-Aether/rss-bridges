@@ -784,7 +784,6 @@ describe("normalization and deduplication", () => {
 
   it("keeps the richer duplicate", () => {
     const base: FeedItem = {
-      id: "articles:1",
       title: "Example",
       url: "https://tidings.org/articles/example/",
       publishedAt: "2026-01-01T00:00:00Z",
@@ -798,7 +797,6 @@ describe("normalization and deduplication", () => {
     };
     const richer = {
       ...base,
-      id: "magazine:2",
       authors: ["Real Author"],
       description: "A substantially richer description.",
       usedFallbackAuthor: false,

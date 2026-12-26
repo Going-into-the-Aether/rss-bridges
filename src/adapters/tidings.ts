@@ -155,7 +155,6 @@ function mapRecord(record: WordPressRecord, authorOverrides: Record<string, stri
   const usedFallbackAuthor = authors.length === 0;
 
   return {
-    id: `${record.type}:${record.id}`,
     title: stripHtml(record.title.rendered ?? "Untitled"),
     url: canonicalUrl,
     publishedAt: publishedGmt(record.date_gmt),
