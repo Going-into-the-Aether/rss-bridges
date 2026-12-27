@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 2026-12-26
+
+- Removed repeated rules and the tool list from `AGENTS.md`.
+
 ### 2026-12-25
 
 - Made the Tidings status list each record it cannot map in `sources.<name>.skippedRecords`, as The Christadelphian status does. Before, the record vanished and the status looked healthy. If no Tidings record is usable, the feed now returns a `502` instead of an empty feed. The Tidings importer prints the skipped records.
