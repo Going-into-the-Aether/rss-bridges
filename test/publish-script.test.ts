@@ -74,6 +74,15 @@ describe("snapshot publisher worktree cleanup", () => {
       .split("\n")
       .filter((line) => line.includes("rss-bridges-snapshot."));
 
+  it("stops before fetching when the account check fails", () => {
+    sandbox = createSnapshotSandbox();
+    writeFileSync(join(sandbox.root, "aether/scripts/check_identity.py"), "raise SystemExit(37)");
+    sandbox.git("update-ref", "-d", "refs/remotes/origin/data");
+    expect(sandbox.run(false).status).toBe(37);
+    expect(sandbox.git("branch", "-r", "--list", "origin/data")).toBe("");
+    expect(snapshotWorktrees(sandbox)).toEqual([]);
+  });
+
   it("leaves no registered worktree when the push fails", () => {
     sandbox = createSnapshotSandbox();
     const result = sandbox.run(true);
