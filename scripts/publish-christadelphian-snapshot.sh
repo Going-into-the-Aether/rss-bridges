@@ -107,6 +107,8 @@ if [[ "$origin_url" != "$public_data_remote" ]]; then
   print -u2 "Origin must match the canonical public snapshot remote: $public_data_remote"
   exit 1
 fi
+# Use the same Aether checkout as the scheduled repository sync.
+python3 -IB "$repo_root/../aether/scripts/check_identity.py" fetch Going-into-the-Aether/rss-bridges &&
 bounded_git \
   "fetch public data branch" \
   fetch origin \

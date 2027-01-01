@@ -42,6 +42,12 @@ function sh(cwd: string, cmd: string, args: string[]): string {
 /** A throwaway repo with a local bare "origin". It never touches the network or the real data branch. */
 export function createSnapshotSandbox(): SnapshotSandbox {
   const root = mkdtempSync(join(tmpdir(), "rss-bridges-sandbox-"));
+  const checks = join(root, "aether/scripts");
+  mkdirSync(checks, { recursive: true });
+  writeFileSync(
+    join(checks, "check_identity.py"),
+    'import sys\nsys.exit(0 if sys.argv[1:] == ["fetch", "Going-into-the-Aether/rss-bridges"] else 2)\n',
+  );
   const remote = join(root, "remote.git");
   const repo = join(root, "repo");
   const tmp = join(root, "tmp");
